@@ -1,6 +1,8 @@
 import pytest
 from pytest_pyodide import run_in_pyodide
 
+from conftest import PYODIDE_PTHREADS
+
 
 def test_threading_import(selenium):
     # Importing threading works
@@ -34,6 +36,9 @@ def test_threading_import(selenium):
         threading.local(); pass
         """
     )
+
+    if PYODIDE_PTHREADS:
+        return
 
     # Starting a thread doesn't work
     msg = "can't start new thread"
