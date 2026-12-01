@@ -310,6 +310,7 @@ ifeq ($(DISABLE_DYLINK), 1)
 	# We need to prevent falling back to the JS call trampoline because
 	# it would break stack switching. So we force the linker to keep
 	# getWasmTrampolineModule though it is only called from JS.
+	# Remove with Python 3.16
 	export MAIN_MODULE_LDFLAGS= $(MAIN_MODULE_LDFLAGS_COMMON) \
 		-s ALLOW_TABLE_GROWTH \
 		-sERROR_ON_UNDEFINED_SYMBOLS=0 \
