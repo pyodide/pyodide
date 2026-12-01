@@ -197,6 +197,10 @@ def pytest_collection_modifyitems(config, items):
     is_ci = os.environ.get("CI", "").lower() in ("true", "1", "yes")
 
     for item in items:
+        # FIXME: JSPI not working on nodylink build
+        if item.name.startswith("pyodide.console.ConsoleFuture["):
+            item.add_marker(pytest.mark.requires_dynamic_linking)
+
         if prev_test_result.get(item.nodeid) in ("passed", "warnings", "skip_passed"):
             item.add_marker(pytest.mark.skip(reason="previously passed"))
             continue
