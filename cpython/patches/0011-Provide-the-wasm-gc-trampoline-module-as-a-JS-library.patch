@@ -1,0 +1,145 @@
+From 38559584fc4278e391cc5180eb4cae9ebd495bc9 Mon Sep 17 00:00:00 2001
+From: Agriya Khetarpal <74401230+agriyakhetarpal@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 02:28:05 +0530
+Subject: [PATCH 11/11] Provide wasm-gc trampoline module as a JS library
+
+`getWasmTrampolineModule` is an `EM_JS` function that sits in its own object
+file and is only called from JavaScript. If we link without `-sMAIN_MODULE`,
+the linker leaves that object out. The call then throws, and we end up falling
+back to the JS trampoline, breaking stack switching.
+
+This patch turns it into a JS library function, so that we can ask for it with
+`EM_JS_DEPS`. The generated library has to be passed with `--js-library` when
+linking libpython.
+
+We can drop this with Python 3.16, which has no need for this, as the
+trampoline is in C there.
+
+---
+ Makefile.pre.in                               |  5 +++-
+ Python/emscripten_trampoline.c                |  2 ++
+ .../wasm/emscripten/prepare_external_wasm.py  | 25 ++++++++++---------
+ configure                                     |  3 ++-
+ configure.ac                                  |  3 ++-
+ 5 files changed, 23 insertions(+), 15 deletions(-)
+
+diff --git a/Makefile.pre.in b/Makefile.pre.in
+index 08ad5f4921d..357f0f3ce67 100644
+--- a/Makefile.pre.in
++++ b/Makefile.pre.in
+@@ -3112,9 +3112,12 @@ Python/emscripten_trampoline_inner.wasm: $(srcdir)/Python/emscripten_trampoline_
+ 	# emcc has a path that ends with emsdk/upstream/emscripten/emcc, we're looking for emsdk/upstream/bin/clang.
+ 	$$(dirname $$(dirname $(CC)))/bin/clang -o $@ $< -mgc -O2 -Wl,--no-entry -Wl,--import-table -Wl,--import-memory -target wasm32-unknown-unknown -nostdlib
+ 
+-Python/emscripten_trampoline_wasm.c: Python/emscripten_trampoline_inner.wasm
++Python/emscripten_trampoline_wasm.js: Python/emscripten_trampoline_inner.wasm
+ 	$(PYTHON_FOR_REGEN) $(srcdir)/Tools/wasm/emscripten/prepare_external_wasm.py $< $@ getWasmTrampolineModule
+ 
++# emscripten_trampoline.c needs this JS library at link time, see its EM_JS_DEPS.
++Python/emscripten_trampoline.o: Python/emscripten_trampoline_wasm.js
++
+ JIT_DEPS = \
+ 		$(srcdir)/Tools/jit/*.c \
+ 		$(srcdir)/Tools/jit/*.py \
+diff --git a/Python/emscripten_trampoline.c b/Python/emscripten_trampoline.c
+index bc851b8c15c..c648ffa324a 100644
+--- a/Python/emscripten_trampoline.c
++++ b/Python/emscripten_trampoline.c
+@@ -81,6 +81,8 @@ addOnPreRun(function setEmscriptenTrampoline() {
+ });
+ );
+ 
++EM_JS_DEPS(_PyEM_TrampolineCall, "$getWasmTrampolineModule");
++
+ PyObject*
+ _PyEM_TrampolineCall(PyCFunctionWithKeywords func,
+                      PyObject* self,
+diff --git a/Tools/wasm/emscripten/prepare_external_wasm.py b/Tools/wasm/emscripten/prepare_external_wasm.py
+index 1b0a9de4b1f..f3ad3e97d5f 100644
+--- a/Tools/wasm/emscripten/prepare_external_wasm.py
++++ b/Tools/wasm/emscripten/prepare_external_wasm.py
+@@ -4,18 +4,19 @@ import argparse
+ import sys
+ from pathlib import Path
+ 
+-JS_TEMPLATE = """
+-#include "emscripten.h"
+-
+-EM_JS(void, {function_name}, (void), {{
++JS_TEMPLATE = """\
++addToLibrary({{
++  ${function_name}: function () {{
+     return new WebAssembly.Module(hexStringToUTF8Array("{hex_string}"));
+-}}
+-function hexStringToUTF8Array(hex) {{
+-  const bytes = [];
+-  for (let i = 0; i < hex.length; i += 2) {{
+-    bytes.push(parseInt(hex.substr(i, 2), 16));
+-  }}
+-  return new Uint8Array(bytes);
++
++    function hexStringToUTF8Array(hex) {{
++      const bytes = [];
++      for (let i = 0; i < hex.length; i += 2) {{
++        bytes.push(parseInt(hex.substr(i, 2), 16));
++      }}
++      return new Uint8Array(bytes);
++    }}
++  }},
+ }});
+ """
+ 
+@@ -26,7 +27,7 @@ def prepare_wasm(input_file, output_file, function_name):
+ 
+     hex_string = "".join(f"{byte:02x}" for byte in wasm_bytes)
+ 
+-    # Generate JavaScript module
++    # Generate JavaScript library
+     js_content = JS_TEMPLATE.format(
+         function_name=function_name, hex_string=hex_string
+     )
+diff --git a/configure b/configure
+index fbacfcef923..ea5ea814ba4 100755
+--- a/configure
++++ b/configure
+@@ -9619,6 +9619,7 @@ fi
+     as_fn_append LINKFORSHARED " -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV,HEAPU32,TTY"
+     as_fn_append LINKFORSHARED " -sEXPORTED_FUNCTIONS=_main,_Py_Version,__PyRuntime,_PyGILState_GetThisThreadState,__Py_DumpTraceback,__PyEM_EMSCRIPTEN_TRAMPOLINE_OFFSET"
+     as_fn_append LINKFORSHARED " -sSTACK_SIZE=5MB"
++    as_fn_append LINKFORSHARED " --js-library=Python/emscripten_trampoline_wasm.js"
+         as_fn_append LINKFORSHARED " -sTEXTDECODER=2"
+ 
+     if test "x$enable_wasm_dynamic_linking" = xyes
+@@ -19108,7 +19109,7 @@ PLATFORM_OBJS=
+ case $ac_sys_system in #(
+   Emscripten) :
+ 
+-    as_fn_append PLATFORM_OBJS ' Python/emscripten_signal.o Python/emscripten_trampoline.o Python/emscripten_trampoline_wasm.o Python/emscripten_syscalls.o'
++    as_fn_append PLATFORM_OBJS ' Python/emscripten_signal.o Python/emscripten_trampoline.o Python/emscripten_syscalls.o'
+     as_fn_append PLATFORM_HEADERS ' $(srcdir)/Include/internal/pycore_emscripten_signal.h $(srcdir)/Include/internal/pycore_emscripten_trampoline.h'
+    ;; #(
+   *) :
+diff --git a/configure.ac b/configure.ac
+index 761a30178e0..f17bb339dbd 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -2346,6 +2346,7 @@ AS_CASE([$ac_sys_system],
+     AS_VAR_APPEND([LINKFORSHARED], [" -sEXPORTED_RUNTIME_METHODS=FS,callMain,ENV,HEAPU32,TTY"])
+     AS_VAR_APPEND([LINKFORSHARED], [" -sEXPORTED_FUNCTIONS=_main,_Py_Version,__PyRuntime,_PyGILState_GetThisThreadState,__Py_DumpTraceback,__PyEM_EMSCRIPTEN_TRAMPOLINE_OFFSET"])
+     AS_VAR_APPEND([LINKFORSHARED], [" -sSTACK_SIZE=5MB"])
++    AS_VAR_APPEND([LINKFORSHARED], [" --js-library=Python/emscripten_trampoline_wasm.js"])
+     dnl Avoid bugs in JS fallback string decoding path
+     AS_VAR_APPEND([LINKFORSHARED], [" -sTEXTDECODER=2"])
+ 
+@@ -5156,7 +5157,7 @@ PLATFORM_OBJS=
+ 
+ AS_CASE([$ac_sys_system],
+   [Emscripten], [
+-    AS_VAR_APPEND([PLATFORM_OBJS], [' Python/emscripten_signal.o Python/emscripten_trampoline.o Python/emscripten_trampoline_wasm.o Python/emscripten_syscalls.o'])
++    AS_VAR_APPEND([PLATFORM_OBJS], [' Python/emscripten_signal.o Python/emscripten_trampoline.o Python/emscripten_syscalls.o'])
+     AS_VAR_APPEND([PLATFORM_HEADERS], [' $(srcdir)/Include/internal/pycore_emscripten_signal.h $(srcdir)/Include/internal/pycore_emscripten_trampoline.h'])
+   ],
+ )
+-- 
+2.54.0 (Apple Git-157)
+

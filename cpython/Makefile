@@ -9,6 +9,9 @@ PYBUILD=$(CPYTHONROOT)/build/Python-$(PYVERSION)
 PYINSTALL=$(CPYTHONINSTALL)
 PYTARBALL=$(ROOT)/downloads/Python-$(PYVERSION).tgz
 PYLIB=libpython$(PYMAJOR).$(PYMINOR)$(CPYTHON_ABI_FLAGS).a
+# JS library with the wasm-gc call trampoline module, linked into the main
+# module together with libpython. Remove with Python 3.16.
+TRAMPOLINE_JSLIB=Python/emscripten_trampoline_wasm.js
 
 FFIBUILD=$(ROOT)/build/libffi
 LIBFFIREPO=https://github.com/libffi/libffi
@@ -105,12 +108,14 @@ $(PYINSTALL)/lib/$(PYLIB): $(PYBUILD)/$(PYLIB) sysconfigdata $(PYBUILD)/.patched
 	touch $(PYBUILD)/$(PYLIB)
 	CFLAGS="$(CFLAGS_BASE)" emmake make -C $(PYBUILD) CROSS_COMPILE=yes inclinstall libinstall $(PYLIB) -j $${PYODIDE_JOBS:-3}
 	cp $(PYBUILD)/$(PYLIB) $(PYINSTALL)/lib/
+	cp $(PYBUILD)/$(TRAMPOLINE_JSLIB) $(PYINSTALL)/lib/
 
 
 .PHONY: rebuild
 rebuild: sysconfigdata
 	CFLAGS="$(CFLAGS_BASE)" emmake make -C $(PYBUILD) CROSS_COMPILE=yes inclinstall libinstall $(PYLIB) -j $${PYODIDE_JOBS:-3}
 	cp $(PYBUILD)/$(PYLIB) $(PYINSTALL)/lib/
+	cp $(PYBUILD)/$(TRAMPOLINE_JSLIB) $(PYINSTALL)/lib/
 
 
 .PHONY: rebuild-all
