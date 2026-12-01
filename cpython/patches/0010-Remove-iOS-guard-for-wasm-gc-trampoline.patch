@@ -1,7 +1,7 @@
 From bdca4472ca386625a43150a6a90f4c3c454e7fa1 Mon Sep 17 00:00:00 2001
 From: Hood Chatham <roberthoodchatham@gmail.com>
 Date: Thu, 12 Nov 2026 14:07:40 -0800
-Subject: [PATCH 10/11] Remove iOS guard for wasm-gc trampoline
+Subject: [PATCH 10/10] Remove iOS guard for wasm-gc trampoline
 
 It's causing trouble for new versions of iOS that support wasm-gc correctly and
 also support JSPI. Breaks support for iOS 18.x for x < 6, but those old versions

@@ -1,7 +1,7 @@
 From eb28c306f9e1afd3e8fa00db83386ca5e322306f Mon Sep 17 00:00:00 2001
 From: Hood Chatham <roberthoodchatham@gmail.com>
 Date: Fri, 20 Feb 2026 17:02:46 +0100
-Subject: [PATCH 08/11] Export _Py_emscripten_signal_clock and
+Subject: [PATCH 08/10] Export _Py_emscripten_signal_clock and
  _Py_emscripten_signal_in_memory
 
 Needed by signal handling in Cloudflare's JS runtime. This way we can trip a
