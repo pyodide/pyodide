@@ -707,6 +707,8 @@ if (typeof API !== "undefined" && typeof Module !== "undefined") {
 
   if (API.lockFilePromise) {
     API.packageIndexReady = initializePackageIndex(API.lockFilePromise);
+    // Prevent Node from exiting if this rejects before it is awaited.
+    API.packageIndexReady.catch(() => {});
   }
 
   API.packageManager = singletonPackageManager;
