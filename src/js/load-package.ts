@@ -10,7 +10,6 @@ import {
 } from "./types";
 import { RUNTIME_ENV } from "./environments";
 import type { PyProxy } from "generated/pyproxy";
-import { createResolvable } from "./common/resolveable";
 import { createLock } from "./common/lock";
 import {
   canonicalizePackageName,
@@ -373,7 +372,7 @@ export class PackageManager {
       channel: this.defaultChannel,
       depends: pkgInfo.depends,
       installPromise: undefined,
-      done: createResolvable(),
+      done: Promise.withResolvers<void>(),
       packageData: pkgInfo,
     });
 
@@ -421,7 +420,7 @@ export class PackageManager {
         channel: channel, // name is url in this case
         depends: [],
         installPromise: undefined,
-        done: createResolvable(),
+        done: Promise.withResolvers<void>(),
         packageData: {
           name: pkgname,
           version: version,
@@ -574,7 +573,7 @@ export class PackageManager {
       const buffer = await this.downloadPackage(pkg, checkIntegrity);
       const installPromiseDependencies = pkg.depends.map((dependency) => {
         return toLoad.has(dependency)
-          ? toLoad.get(dependency)!.done
+          ? toLoad.get(dependency)!.done.promise
           : Promise.resolve();
       });
       // Can't install until bootstrap is finalized.

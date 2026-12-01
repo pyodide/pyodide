@@ -7,7 +7,6 @@ import { loadBinaryFile, getBinaryResponse } from "./compat";
 import { API, PreRunFunc, type PyodideModule, type FSType } from "./types";
 import { getJsvErrorImport } from "generated/jsverror";
 import { RUNTIME_ENV } from "./environments";
-import { createResolvable, type ResolvablePromise } from "./common/resolveable";
 
 /**
  * @private
@@ -37,7 +36,7 @@ export interface EmscriptenSettings {
   INITIAL_MEMORY: number;
   wasmMemory?: WebAssembly.Memory;
   exitCode?: number;
-  readonly instantiateWasmFailed: ResolvablePromise;
+  readonly instantiateWasmFailed: Promise<never>;
 }
 
 /**
@@ -49,7 +48,8 @@ export function createSettings(
   config: PyodideConfigWithDefaults,
 ): EmscriptenSettings {
   const API = { config, runtimeEnv: RUNTIME_ENV } as API;
-  const instantiateWasmFailed = createResolvable();
+  const { promise: instantiateWasmFailed, reject: rejectInstantiateWasm } =
+    Promise.withResolvers<never>();
   const settings: EmscriptenSettings = {
     noImageDecoding: true,
     noAudioDecoding: true,
@@ -78,7 +78,7 @@ export function createSettings(
     locateFile: (path: string) => config.indexURL + path,
     instantiateWasm: getInstantiateWasmFunc(
       config.indexURL,
-      instantiateWasmFailed.reject,
+      rejectInstantiateWasm,
     ),
     instantiateWasmFailed,
   };

@@ -6,7 +6,6 @@ import { type InFuncType } from "./streams";
 import { type RuntimeEnv } from "./environments";
 import type { initializeNodeSockFS } from "./fs/nodesockfs";
 import { SnapshotConfig } from "./snapshot";
-import { ResolvablePromise } from "./common/resolveable";
 import { PackageManager } from "./load-package";
 /**
  * @docgroup pyodide.ffi
@@ -474,7 +473,7 @@ export type PackageLoadMetadata = {
   normalizedName: string;
   channel: string;
   depends: string[];
-  done: ResolvablePromise;
+  done: PromiseWithResolvers<void>;
   installPromise?: Promise<void>;
   packageData: LockfilePackage;
 };
@@ -570,7 +569,6 @@ export interface API {
     snapshotDeserializer?: (obj: any) => any,
   ) => PyodideAPI;
   syncUpSnapshotLoad3(conf: SnapshotConfig): void;
-  abortSignalAny: (signals: AbortSignal[]) => AbortSignal;
   version: string;
   abiVersion: string;
   pyVersionTuple: [number, number, number];

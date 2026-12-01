@@ -14,7 +14,7 @@
     "noUnusedLocals": false,
     "types": ["node", "emscripten"],
     "experimentalDecorators": true,
-    "lib": ["ES2022", "DOM", "ESNext.Float16"],
+    "lib": ["ES2022", "ES2024.Promise", "DOM", "ESNext.Float16"],
     "resolveJsonModule": true,
     "baseUrl": "..",
     "paths": {

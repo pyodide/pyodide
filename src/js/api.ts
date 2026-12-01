@@ -11,7 +11,6 @@ import { TypedArray, PackageData, FSType, Lockfile } from "./types";
 import { RUNTIME_ENV } from "./environments";
 // @ts-ignore
 import LiteralMap from "./common/literal-map";
-import abortSignalAny from "./common/abortSignalAny";
 import {
   makeGlobalsProxy,
   SnapshotConfig,
@@ -81,16 +80,6 @@ API.restoreState = (state: any) => API.pyodide_py._state.restore_state(state);
 API.scheduleCallback = scheduleCallback;
 
 API.initializeNodeSockFS = initializeNodeSockFS;
-
-// @ts-ignore
-if (typeof AbortSignal !== "undefined" && AbortSignal.any) {
-  /** @private */
-  // @ts-ignore
-  API.abortSignalAny = AbortSignal.any;
-} else {
-  /** @private */
-  API.abortSignalAny = abortSignalAny;
-}
 
 API.LiteralMap = LiteralMap;
 
