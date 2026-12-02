@@ -55,7 +55,7 @@ myst:
   descriptor, e.g., in a worker thread. Previously, printing (including the
   messages printed by `loadPackage`) raised `OSError: [Errno 29] I/O error`.
   In this case, stdin is now treated as empty and reading from it returns EOF.
-  {issue}`5798`
+  {pr}`6555`
 
 ### JavaScript API
 
@@ -95,7 +95,7 @@ myst:
   request fails for a reason other than an abort, such as a network or CORS
   error. When reading the body of a `FetchResponse` fails the same way, its
   methods now raise `OSError` instead of `AttributeError`.
-  {issue}`5028`
+  {pr}`6601`
 
 ### Python / JavaScript type conversions
 
