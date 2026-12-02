@@ -49,7 +49,7 @@ myst:
 - {{ Fix }} The command line runner now finalizes the interpreter after an
   uncaught exception, so `atexit` handlers run and buffered output is flushed.
   {pr}`6596`
-  
+
 - {{ Fix }} In Node.js, the default standard streams now work when
   `process.stdout`, `process.stderr` or `process.stdin` are not backed by a file
   descriptor, e.g., in a worker thread. Previously, printing (including the
