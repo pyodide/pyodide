@@ -166,3 +166,23 @@ def test_zipimport_check_non_stdlib(selenium):
     shutil.unpack_archive(zipfile, tmpdir, "zip")
     for f in tmpdir.glob("*"):
         assert f.name.removesuffix(".py") in stdlib_names, f.name
+
+
+@run_in_pyodide
+def test_methodcaller_gc(selenium):
+    # python/cpython#156762: tp_clear of methodcaller had the wrong signature
+    import gc
+    import operator
+    import weakref
+
+    class C:
+        pass
+
+    m = operator.methodcaller("foo")
+    c = C()
+    c.m = m  # type: ignore[attr-defined]
+    c.self = c  # type: ignore[attr-defined]
+    ref = weakref.ref(c)
+    del c, m
+    gc.collect()
+    assert ref() is None

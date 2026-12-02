@@ -236,10 +236,84 @@ def test_pyfetch_cors_error(selenium, httpserver):
         import pyodide.http
         from unittest import TestCase
         raises = TestCase().assertRaises
-        with raises(OSError):
+        with raises(OSError) as cm:
             data = await pyodide.http.pyfetch('{request_url}')
+        assert not isinstance(cm.exception, pyodide.http.AbortError)
         """
     )
+
+
+@run_in_pyodide
+async def test_pyfetch_network_error(selenium):
+    import pytest
+
+    from pyodide.code import run_js
+    from pyodide.http import AbortError, pyfetch
+
+    def failing_fetcher(request, options):
+        return run_js('Promise.reject(new TypeError("Failed to fetch"))')
+
+    with pytest.raises(OSError, match="Failed to fetch") as exc_info:
+        await pyfetch("test_url", fetcher=failing_fetcher)
+    assert not isinstance(exc_info.value, AbortError)
+
+
+@run_in_pyodide
+async def test_pyfetch_body_read_error(selenium):
+    import pytest
+
+    import js
+    from pyodide.code import run_js
+    from pyodide.http import AbortError, pyfetch
+
+    def fetcher(request, options):
+        stream = run_js(
+            """
+            new ReadableStream({
+                start(controller) {
+                    controller.error(new TypeError("network error"));
+                },
+            })
+            """
+        )
+        return js.Promise.resolve(js.Response.new(stream))
+
+    resp = await pyfetch("test_url", fetcher=fetcher)
+    # The message depends on the runtime
+    with pytest.raises(OSError) as exc_info:
+        await resp.text()
+    assert not isinstance(exc_info.value, AbortError)
+
+
+@run_in_pyodide
+async def test_pyfetch_abort_during_body_read(selenium):
+    from asyncio import ensure_future, sleep
+
+    import pytest
+
+    import js
+    from pyodide.code import run_js
+    from pyodide.http import AbortError, pyfetch
+
+    def fetcher(request, options):
+        # Like fetch, error the body stream when the signal aborts
+        make_stream = run_js(
+            """
+            (signal) => new ReadableStream({
+                start(controller) {
+                    signal.addEventListener("abort", () => controller.error(signal.reason));
+                },
+            })
+            """
+        )
+        return js.Promise.resolve(js.Response.new(make_stream(options.signal)))
+
+    resp = await pyfetch("test_url", fetcher=fetcher)
+    text = ensure_future(resp.text())
+    await sleep(0)
+    resp.abort("reason")
+    with pytest.raises(AbortError, match="reason"):
+        await text
 
 
 @run_in_pyodide

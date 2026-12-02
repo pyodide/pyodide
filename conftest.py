@@ -87,7 +87,9 @@ def set_configs():
         });
         """,
     )
-    pytest_pyodide_config.add_node_extra_globals(["URL", "Headers", "Response"])
+    pytest_pyodide_config.add_node_extra_globals(
+        ["URL", "Headers", "Response", "ReadableStream"]
+    )
 
 
 set_configs()
@@ -137,6 +139,10 @@ def maybe_skip_test(item, delayed=False):
             rf"test_[\w\-\.]+\[({browsers})[^\]]*\]", item.name
         ):
             skip_msg = f"package '{package_name}' is not built."
+
+    # Doctests cannot use the xfail_browsers marker
+    if item.name == "pyodide.console.ConsoleFuture[safari]":
+        skip_msg = "requires jspi"
 
     # TODO: also use this hook to skip doctests we cannot run (or run them
     # inside the selenium wrapper)
