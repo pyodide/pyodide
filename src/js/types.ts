@@ -181,8 +181,7 @@ declare global {
     ptr: number,
     jsargs: any[],
     num_pos_args: number,
-    // Only read if num_kwargs > 0.
-    kwargs_names: string[] | undefined,
+    kwargs_names: string[],
     num_kwargs: number,
   ) => any;
   export const __iscoroutinefunction: (a: number) => number;
@@ -546,7 +545,7 @@ export interface API {
   loadDynlib: (
     lib: string,
     global: boolean,
-    searchDirs?: string[] | undefined,
+    searchDirs?: string[] | undefined,z
     readFileFunc?: (path: string) => Uint8Array,
   ) => Promise<void>;
   install: (
