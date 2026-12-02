@@ -97,8 +97,10 @@ function disablePublicApi(reason: string) {
 function handleExit(e: any): never {
   try {
     disablePublicApi("exited");
-    if (API.on_exit) {
-      API.on_exit(e);
+    // on_fatal used to be called for exits too, so fall back to it.
+    const hook = API.on_exit ?? API.on_fatal;
+    if (hook) {
+      hook(e);
     }
   } catch (err2) {
     console.error("Another error occurred while handling the exit:");
