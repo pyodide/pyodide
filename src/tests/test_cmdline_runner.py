@@ -549,6 +549,108 @@ def test_sys_exit(selenium, venv):
 
 
 @only_node
+def test_os_exit_in_atexit(selenium):
+    result = subprocess.run(
+        [script_path, "-c", "import atexit, os; atexit.register(os._exit, 12)"],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 12
+    assert result.stdout == ""
+    assert result.stderr == ""
+
+
+@only_node
+def test_atexit_after_exception(selenium):
+    result = subprocess.run(
+        [
+            script_path,
+            "-c",
+            """\
+import atexit
+atexit.register(print, "atexit ran")
+print("not flushed yet", end=" ")
+raise ValueError("oops")
+""",
+        ],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 1
+    assert result.stdout == "not flushed yet atexit ran\n"
+    assert result.stderr.strip().endswith("ValueError: oops")
+
+
+@only_node
+def test_os_exit_in_atexit_after_exception(selenium):
+    result = subprocess.run(
+        [
+            script_path,
+            "-c",
+            """\
+import atexit, os
+atexit.register(os._exit, 12)
+raise ValueError("oops")
+""",
+        ],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 12
+    assert result.stdout == ""
+    assert result.stderr.strip().endswith("ValueError: oops")
+
+
+OS_EXIT_IN_ASYNCIO_RUN = """\
+import asyncio, os
+async def main():
+    await asyncio.sleep(0.01)
+    os._exit(12)
+asyncio.run(main())
+"""
+
+OS_EXIT_IN_TASK = """\
+import asyncio, os
+async def main():
+    await asyncio.sleep(0.01)
+    os._exit(12)
+asyncio.ensure_future(main())
+"""
+
+# The object is in a reference cycle, so it is only collected at exit.
+OS_EXIT_IN_FINALIZER = """\
+import os
+class A:
+    def __del__(self, _exit=os._exit):
+        _exit(12)
+a = A()
+a.cycle = a
+del a
+"""
+
+
+@only_node
+@pytest.mark.parametrize(
+    "code",
+    [OS_EXIT_IN_ASYNCIO_RUN, OS_EXIT_IN_TASK, OS_EXIT_IN_FINALIZER],
+    ids=["asyncio_run", "task", "finalizer"],
+)
+def test_os_exit_outside_main(selenium, code):
+    result = subprocess.run(
+        [script_path, "-c", code],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 12
+    assert result.stdout == ""
+    assert result.stderr == ""
+
+
+@only_node
 def test_cpp_exceptions(selenium, venv):
     result = install_pkg(venv, "test-cpp-exceptions2")
     print(result.stdout)
