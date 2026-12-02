@@ -1,5 +1,14 @@
 {
   "releases": {
+    "315.0.0a3": {
+      "version": "315.0.0a3",
+      "url": "https://github.com/pyodide/pyodide/releases/download/315.0.0a3/xbuildenv-debug-315.0.0a3.tar.gz",
+      "python_version": "3.15.2",
+      "emscripten_version": "6.0.5",
+      "sha256": "4a75facd84515de5a9dead5c3b9649e9c24dbdbf80fd1c8ae10af30eae7d3035",
+      "published_at": "2026-12-02T10:01:12Z",
+      "min_pyodide_build_version": "0.26.0"
+    },
     "315.0.0a2": {
       "version": "315.0.0a2",
       "url": "https://github.com/pyodide/pyodide/releases/download/315.0.0a2/xbuildenv-debug-315.0.0a2.tar.gz",
