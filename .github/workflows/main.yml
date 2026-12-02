@@ -540,7 +540,25 @@ jobs:
           name: core-sysconfig-Linux
           path: ./cpython/installs/
 
-      - name: Run cmdline-runner tests
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+
+      - name: Install test requirements
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install -e ./pyodide-build
+
+      - name: Run cmdline-runner pytest tests
+        env:
+          PYODIDE_ROOT: ${{ github.workspace }}
+        run: |
+          python -m pytest src/tests/test_cmdline_runner.py -m cmdline_runner -v
+
+      # TODO (before merge): Replace this with pyodide-build's integration_tests when
+      # https://github.com/pyodide/pyodide-build/pull/452 is merged
+      - name: Run cmdline-runner smoke tests (attrs)
+        if: ${{ !cancelled() }}
         shell: bash -l {0}
         run: |
           if [ "$RUNNER_OS" == "Windows" ]; then

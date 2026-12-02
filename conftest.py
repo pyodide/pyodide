@@ -213,6 +213,18 @@ def pytest_collection_modifyitems(config, items):
                 )
                 continue
 
+        if item.get_closest_marker("cmdline_runner"):
+            # These tests start the CLI in subprocesses and don't use the
+            # runtime, so don't run them once per browser.
+            markexpr = config.getoption("-m", default="")
+            if "cmdline_runner" not in markexpr:
+                item.add_marker(
+                    pytest.mark.skip(
+                        reason="cmdline_runner test skipped (use '-m cmdline_runner' to run)"
+                    )
+                )
+                continue
+
         if item.get_closest_marker("db"):
             # Skip db tests if mark not explicitly included
             markexpr = config.getoption("-m", default="")
