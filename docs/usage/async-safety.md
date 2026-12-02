@@ -193,4 +193,3 @@ def withdraw_sync(amount):
         time.sleep(0.01)
         balance = current - amount
 ```
-
