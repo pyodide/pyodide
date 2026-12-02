@@ -229,6 +229,14 @@ async function main() {
   py.setStdout();
   py.setStderr();
 
+  // os._exit() called from the event loop or from a finalizer reaches us as
+  // a fatal Exit error and not as an ExitStatus.
+  py._api.on_fatal = (e) => {
+    if (e.name === "Exit") {
+      process.exit(e.status);
+    }
+  };
+
   try {
     await py.useNodeSockFS();
   } catch (e) {
@@ -260,6 +268,10 @@ async function main() {
         code = 120;
       }
     } catch (e) {
+      if (e.constructor.name === "ExitStatus") {
+        // An atexit handler called os._exit().
+        process.exit(e.status);
+      }
       // During interpreter finalization, Python modules are being torn down.
       // If a remaining live object triggers an error, we try to format it via sys.excepthook.
       // However when there is a fatal error that we cannot process (e.g. function signature mismatch)
@@ -310,7 +322,9 @@ async function main() {
     py._api.fatal_error(e);
   }
   if (errcode) {
-    process.exit(errcode);
+    // Finalize like CPython does, so that atexit handlers run and stdout is
+    // flushed. We don't wait for pending tasks here.
+    handleExit(errcode);
   }
   py.runPython("loop._decrement_in_progress()", { globals: sideGlobals });
 }

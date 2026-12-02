@@ -23,6 +23,11 @@ myst:
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
 
+- {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
+  of a fatal error, Pyodide will raise a `JsException` wrapping the
+  `WebAssembly.SuspendError` that the browser engine raises.
+  {pr}`6580`
+
 - {{ Update }} Upgraded libffi to 3.8.1. This fixes `ctypes` calls and
   callbacks failing once the WebAssembly heap has grown past 2 GiB.
   {pr}`6560`
@@ -36,7 +41,30 @@ myst:
   since Firefox 160.
   {pr}`6572`
 
+- {{ Fix }} The command line runner now exits with the status passed to
+  `os._exit()` when it is called from an `atexit` handler, from an event loop
+  callback, or from a finalizer that runs at exit.
+  {pr}`6596`
+
+- {{ Fix }} The command line runner now finalizes the interpreter after an
+  uncaught exception, so `atexit` handlers run and buffered output is flushed.
+  {pr}`6596`
+
+- {{ Fix }} In Node.js, the default standard streams now work when
+  `process.stdout`, `process.stderr` or `process.stdin` are not backed by a file
+  descriptor, e.g., in a worker thread. Previously, printing (including the
+  messages printed by `loadPackage`) raised `OSError: [Errno 29] I/O error`.
+  In this case, stdin is now treated as empty and reading from it returns EOF.
+  {issue}`5798`
+
 ### JavaScript API
+
+- {{ Fix }} {js:func}`~pyodide.loadPackage` now rejects with an
+  `AggregateError` if one or more packages fail to load instead of only logging
+  the errors. Successfully loaded packages are not rolled back. This also
+  prevents `micropip.install()` from reporting a successful lockfile
+  installation when a package failed to install.
+  {pr}`6579`
 
 - {{ Enhancement }} Added a `maxMemoryBytes` option to {js:func}`~exports.loadPyodide`
   that caps how far the WebAssembly heap of that instance may grow. Once the
@@ -62,6 +90,12 @@ myst:
   `return_mode="last_expr_or_assign"` now returns `None` instead of raising a
   `NameError` when the last statement is a bare annotation such as `x: int`.
   {pr}`6583`
+
+- {{ Fix }} `pyfetch` raises `OSError` again instead of `AbortError` when a
+  request fails for a reason other than an abort, such as a network or CORS
+  error. When reading the body of a `FetchResponse` fails the same way, its
+  methods now raise `OSError` instead of `AttributeError`.
+  {issue}`5028`
 
 ### Python / JavaScript type conversions
 

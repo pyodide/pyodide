@@ -180,6 +180,7 @@ export MAIN_MODULE_LDFLAGS_COMMON= $(LDFLAGS_BASE) \
 	-s STACK_SIZE=10MB \
 	-s EXPORTED_FUNCTIONS='$(EXPORTS)' \
 	-sEXPORTED_RUNTIME_METHODS='$(EXPORTED_RUNTIME_METHODS)' \
+	--js-library=src/core/libjsverror.js \
 	\
 	-lpython$(PYMAJOR).$(PYMINOR)$(CPYTHON_ABI_FLAGS) \
 	-lffi \
@@ -215,7 +216,6 @@ export MAIN_MODULE_LDFLAGS= $(MAIN_MODULE_LDFLAGS_COMMON) \
 	-lhtml5.js \
 	-lhtml5_webgl.js \
 	-lsdl.js \
-	--js-library=src/core/libjsverror.js \
 	-sMAX_WEBGL_VERSION=2  \
 	-sGL_WORKAROUND_SAFARI_GETCONTEXT_BUG=0 \
 	-Wl,--wrap=__syscall_connect \
@@ -307,9 +307,14 @@ ifeq ($(DISABLE_DYLINK), 1)
 		,HEAPU64 \
 		,HEAPF32 \
 		,HEAPF64
+	# We need to prevent falling back to the JS call trampoline because
+	# it would break stack switching. So we force the linker to keep
+	# getWasmTrampolineModule though it is only called from JS.
+	# Remove with Python 3.16
 	export MAIN_MODULE_LDFLAGS= $(MAIN_MODULE_LDFLAGS_COMMON) \
 		-s ALLOW_TABLE_GROWTH \
-		-sERROR_ON_UNDEFINED_SYMBOLS=0
+		-sERROR_ON_UNDEFINED_SYMBOLS=0 \
+		-Wl,-u,__em_js__getWasmTrampolineModule
 
 endif
 
