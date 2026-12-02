@@ -1,7 +1,7 @@
-From 30943eaeae15ceaae5095a2177d44dc9d4e4cf23 Mon Sep 17 00:00:00 2001
+From 8e32cdeb7c85dfd5982df69dbc23c8d49d9f2fcc Mon Sep 17 00:00:00 2001
 From: Hood Chatham <roberthoodchatham@gmail.com>
 Date: Wed, 9 Jul 2025 17:00:12 +0200
-Subject: [PATCH 06/10] Teach json encoder.py to encode jsnull
+Subject: [PATCH 6/9] Teach json encoder.py to encode jsnull
 
 ---
  Lib/json/encoder.py | 9 +++++++++

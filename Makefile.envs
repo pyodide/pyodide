@@ -247,6 +247,7 @@ EXPORTS=_main \
    ,_print_stderr \
    \
    ,_PyBuffer_Release \
+   ,__Py_CheckEmscriptenSignalsPeriodically \
    ,_Py_DecRef \
    ,_PyDict_New \
    ,_PyDict_SetItem \

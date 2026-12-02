@@ -1,7 +1,7 @@
-From a1dad61a32e3553b9801ae78d4caf43d2130ca73 Mon Sep 17 00:00:00 2001
+From 6a04f736540abf98f2572ba4aed3753859f3d03e Mon Sep 17 00:00:00 2001
 From: Hood Chatham <roberthoodchatham@gmail.com>
 Date: Thu, 25 Jul 2024 14:28:57 +0200
-Subject: [PATCH 07/10] Warn if ZoneInfo is imported without tzdata
+Subject: [PATCH 7/9] Warn if ZoneInfo is imported without tzdata
 
 ---
  Lib/zoneinfo/_common.py | 6 ++++++

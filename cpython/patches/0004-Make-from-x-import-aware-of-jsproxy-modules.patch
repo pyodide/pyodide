@@ -1,7 +1,7 @@
-From a6d6d1279c242927f74b9355688dbfa190c2e4dd Mon Sep 17 00:00:00 2001
+From 154ee6d019f9e4c2c1200fba30cf1afe3dd40fcf Mon Sep 17 00:00:00 2001
 From: Hood Chatham <roberthoodchatham@gmail.com>
 Date: Sat, 22 Feb 2025 13:18:18 +0100
-Subject: [PATCH 04/10] Make `from x import *` aware of jsproxy modules
+Subject: [PATCH 4/9] Make `from x import *` aware of jsproxy modules
 
 ---
  Python/intrinsics.c | 8 ++++++++
