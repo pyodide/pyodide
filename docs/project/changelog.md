@@ -49,6 +49,13 @@ myst:
 - {{ Fix }} The command line runner now finalizes the interpreter after an
   uncaught exception, so `atexit` handlers run and buffered output is flushed.
   {pr}`6596`
+  
+- {{ Fix }} In Node.js, the default standard streams now work when
+  `process.stdout`, `process.stderr` or `process.stdin` are not backed by a file
+  descriptor, e.g., in a worker thread. Previously, printing (including the
+  messages printed by `loadPackage`) raised `OSError: [Errno 29] I/O error`.
+  In this case, stdin is now treated as empty and reading from it returns EOF.
+  {issue}`5798`
 
 ### JavaScript API
 
