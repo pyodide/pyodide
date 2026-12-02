@@ -41,6 +41,15 @@ myst:
   since Firefox 160.
   {pr}`6572`
 
+- {{ Fix }} The command line runner now exits with the status passed to
+  `os._exit()` when it is called from an `atexit` handler, from an event loop
+  callback, or from a finalizer that runs at exit.
+  {pr}`6596`
+
+- {{ Fix }} The command line runner now finalizes the interpreter after an
+  uncaught exception, so `atexit` handlers run and buffered output is flushed.
+  {pr}`6596`
+
 - {{ Fix }} In Node.js, the default standard streams now work when
   `process.stdout`, `process.stderr` or `process.stdin` are not backed by a file
   descriptor, e.g., in a worker thread. Previously, printing (including the
