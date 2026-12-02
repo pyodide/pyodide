@@ -42,7 +42,12 @@ myst:
   {pr}`6572`
 
 - {{ Fix }} The command line runner now exits with the status passed to
-  `os._exit()` when it is called from an `atexit` handler, instead of 120.
+  `os._exit()` when it is called from an `atexit` handler, from an event loop
+  callback, or from a finalizer that runs at exit.
+  {pr}`6596`
+
+- {{ Fix }} The command line runner now finalizes the interpreter after an
+  uncaught exception, so `atexit` handlers run and buffered output is flushed.
   {pr}`6596`
 
 ### JavaScript API
