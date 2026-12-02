@@ -3,6 +3,7 @@ Various common utilities for testing.
 """
 
 import contextlib
+import dataclasses
 import os
 import pathlib
 import re
@@ -41,8 +42,7 @@ def set_configs():
 
     pytest_pyodide_config.set_flags(
         "node",
-        pytest_pyodide_config.get_flags("node")
-        + ["--experimental-wasm-stack-switching"],
+        pytest_pyodide_config.get_flags("node") + ["--experimental-wasm-jspi"],
     )
 
     # There are a bunch of global objects that occasionally enter the hiwire cache
@@ -99,9 +99,7 @@ only_chrome = pytest.mark.xfail_browsers(
     node="chrome only", firefox="chrome only", safari="chrome only"
 )
 
-requires_jspi = pytest.mark.xfail_browsers(
-    firefox="requires jspi", safari="requires jspi"
-)
+requires_jspi = pytest.mark.xfail_browsers(safari="requires jspi")
 
 
 def pytest_addoption(parser):
@@ -140,6 +138,10 @@ def maybe_skip_test(item, delayed=False):
         ):
             skip_msg = f"package '{package_name}' is not built."
 
+    # Doctests cannot use the xfail_browsers marker
+    if item.name == "pyodide.console.ConsoleFuture[safari]":
+        skip_msg = "requires jspi"
+
     # TODO: also use this hook to skip doctests we cannot run (or run them
     # inside the selenium wrapper)
 
@@ -161,12 +163,18 @@ def pytest_configure(config):
 
     old_cwd_relative_nodeid = config.cwd_relative_nodeid
 
+    def shorten(path):
+        return path.replace("src/tests/", "").replace("packages/", "")
+
     def cwd_relative_nodeid(*args):
         result = old_cwd_relative_nodeid(*args)
-        result = result.replace("src/tests/", "")
-        result = result.replace("packages/", "")
-        result = result.replace("::test_", "::")
-        return result
+        if isinstance(result, str):
+            # pytest < 9.2: nodeids are plain strings
+            return shorten(result).replace("::test_", "::")
+
+        # pytest >= 9.2: nodeids are NodeId dataclasses
+        names = tuple(n.removeprefix("test_") for n in result.names)
+        return dataclasses.replace(result, path=shorten(result.path), names=names)
 
     config.cwd_relative_nodeid = cwd_relative_nodeid
 

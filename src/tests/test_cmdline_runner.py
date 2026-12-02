@@ -403,8 +403,14 @@ def test_pip_install_executable(selenium, venv):
     result = install_pkg(venv, "pytest")
     assert result.returncode == 0
     pytest_script = (venv / "bin/pytest").read_text()
-    shebang = pytest_script.splitlines()[0]
-    assert shebang == "#!" + str((venv / "bin/python").absolute())
+    python = str((venv / "bin/python").absolute())
+    lines = pytest_script.splitlines()
+    if lines[0] == "#!/bin/sh":
+        # pip >= 26.3 (distlib 0.4.4) can't point a shebang at bin/python
+        # because it is a shell script, so it emits a /bin/sh exec wrapper.
+        assert lines[1].startswith(f"'''exec' {python} ")
+    else:
+        assert lines[0] == "#!" + python
 
 
 @only_node
@@ -459,7 +465,7 @@ def test_package_index(tmp_path):
     version = "0.26.0"  # just need some version that already exists + contains pyodide-lock.json
 
     mgr = CrossBuildEnvManager(path)
-    mgr.install(version, skip_install_cross_build_packages=True, force_install=True)
+    mgr.install(version, force_install=True)
 
     env_path = mgr.symlink_dir.resolve()
 
@@ -540,6 +546,108 @@ def test_sys_exit(selenium, venv):
         [venv / "bin/python", "-c", "import sys; sys.exit(12)"],
         capture_output=True,
         text=True,
+        check=False,
+    )
+    assert result.returncode == 12
+    assert result.stdout == ""
+    assert result.stderr == ""
+
+
+@only_node
+def test_os_exit_in_atexit(selenium):
+    result = subprocess.run(
+        [script_path, "-c", "import atexit, os; atexit.register(os._exit, 12)"],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 12
+    assert result.stdout == ""
+    assert result.stderr == ""
+
+
+@only_node
+def test_atexit_after_exception(selenium):
+    result = subprocess.run(
+        [
+            script_path,
+            "-c",
+            """\
+import atexit
+atexit.register(print, "atexit ran")
+print("not flushed yet", end=" ")
+raise ValueError("oops")
+""",
+        ],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 1
+    assert result.stdout == "not flushed yet atexit ran\n"
+    assert result.stderr.strip().endswith("ValueError: oops")
+
+
+@only_node
+def test_os_exit_in_atexit_after_exception(selenium):
+    result = subprocess.run(
+        [
+            script_path,
+            "-c",
+            """\
+import atexit, os
+atexit.register(os._exit, 12)
+raise ValueError("oops")
+""",
+        ],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 12
+    assert result.stdout == ""
+    assert result.stderr.strip().endswith("ValueError: oops")
+
+
+OS_EXIT_IN_ASYNCIO_RUN = """\
+import asyncio, os
+async def main():
+    await asyncio.sleep(0.01)
+    os._exit(12)
+asyncio.run(main())
+"""
+
+OS_EXIT_IN_TASK = """\
+import asyncio, os
+async def main():
+    await asyncio.sleep(0.01)
+    os._exit(12)
+asyncio.ensure_future(main())
+"""
+
+# The object is in a reference cycle, so it is only collected at exit.
+OS_EXIT_IN_FINALIZER = """\
+import os
+class A:
+    def __del__(self, _exit=os._exit):
+        _exit(12)
+a = A()
+a.cycle = a
+del a
+"""
+
+
+@only_node
+@pytest.mark.parametrize(
+    "code",
+    [OS_EXIT_IN_ASYNCIO_RUN, OS_EXIT_IN_TASK, OS_EXIT_IN_FINALIZER],
+    ids=["asyncio_run", "task", "finalizer"],
+)
+def test_os_exit_outside_main(selenium, code):
+    result = subprocess.run(
+        [script_path, "-c", code],
+        capture_output=True,
+        encoding="utf8",
         check=False,
     )
     assert result.returncode == 12
