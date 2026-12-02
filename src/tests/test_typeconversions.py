@@ -1068,6 +1068,34 @@ def test_typed_arrays(selenium, jstype, pytype):
 
 
 @run_in_pyodide
+def test_typed_array_subclasses(selenium):
+    from pyodide.code import run_js
+
+    sub = run_js("class SubUint8 extends Uint8Array {}; new SubUint8([1, 2, 3, 4])")
+    mv = sub.to_py()
+    assert mv.format == "B"
+    assert mv.tolist() == [1, 2, 3, 4]
+
+    if run_js("typeof Buffer !== 'undefined'"):
+        buf = run_js("Buffer.from([1, 2, 3, 4])")
+        mv = buf.to_py()
+        assert mv.format == "B"
+        assert mv.tolist() == [1, 2, 3, 4]
+
+    custom_tag = run_js(
+        """
+        class CustomTag extends Uint8Array {
+            get [Symbol.toStringTag]() { return "CustomTag"; }
+        }
+        new CustomTag([1, 2, 3, 4]);
+        """
+    )
+    mv = custom_tag.to_py()
+    assert mv.format == "B"
+    assert mv.tolist() == [1, 2, 3, 4]
+
+
+@run_in_pyodide
 def test_array_buffer(selenium):
     from pyodide.code import run_js
 

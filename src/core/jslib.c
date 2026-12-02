@@ -441,8 +441,19 @@ EM_JS_NUM(errcode, jslib_init_buffers_js, (), {
    * get_buffer_datatype wrapper for use from C. Used in js2python and
    * in jsproxy.c for buffers.
    */
+  const typedArrayToStringTag = Object.getOwnPropertyDescriptor(
+    Object.getPrototypeOf(Uint8Array.prototype),
+    Symbol.toStringTag,
+  ).get;
+
   API.get_buffer_datatype = function (jsobj) {
-    return buffer_datatype_map.get(jsobj.constructor.name) || [0, 0, false];
+    return (
+      buffer_datatype_map.get(
+        typedArrayToStringTag.call(jsobj) ||
+          jsobj[Symbol.toStringTag] ||
+          jsobj.constructor?.name,
+      ) || [0, 0, false]
+    );
   };
 });
 // clang-format on
