@@ -1,66 +1,132 @@
 (async-safety)=
 
-# Async safety
+# Thread safety and stack switching
 
-In native Python, code in a coroutine runs without interruption until it reaches
-an `await`. Other tasks can only run at `await` points, so code between two
-`await`s can safely read and update state that other tasks share.
+In ordinary single-threaded Python, no other Python code can run in the middle
+of a synchronous function, and an asynchronous function can only be interrupted
+at an `await` point. Code between two `await`s can safely read and update shared
+state. When Pyodide uses stack switching, this is no longer true: a synchronous
+function can suspend Python execution and let other Python code run before it
+returns. Each call into Python that can suspend behaves like a thread, and so
+does each {py:mod}`asyncio` task. We will call them _virtual threads_.
 
-Pyodide runs Python on the JavaScript event loop, on a single thread. When the
-runtime supports [JavaScript Promise Integration
-(JSPI)](https://v8.dev/blog/jspi), Pyodide uses it to let some synchronous
-functions wait for a promise: they suspend the Python call stack, return control
-to the JavaScript event loop, and resume when the promise settles. While the
-stack is suspended, other Python tasks, timers, and JavaScript event handlers
-keep running.
+All virtual threads run on one real thread and are scheduled cooperatively, and
+they suspend without explicit `await` points. Virtual threads work like the
+greenlets of [greenlet](https://greenlet.readthedocs.io) and
+[gevent](https://www.gevent.org).
 
-So in Pyodide, calling one of these functions works like a hidden `await`, even
-though there is no `await` in the code:
+Any function that is thread safe is automatically virtual thread safe, but it is
+possible to make code that is virtual thread safe that is not thread safe. This
+is because virtual threads only suspend when calling specific functions, so it
+is possible to audit code for suspensions.
 
-```mermaid
-sequenceDiagram
-    participant A as Task A
-    participant JS as JavaScript event loop
-    participant B as Task B
-    A->>JS: time.sleep(1) suspends the stack
-    JS->>B: runs Task B
-    B-->>JS: Task B reaches an await
-    JS->>A: the timer fires and the stack resumes
-    A->>A: continues after time.sleep()
-```
+## Review of Stack switching
 
-## Stack switching with `run_sync`
+Pyodide runs Python on the JavaScript event loop. Many Python functions expect
+to do synchronous IO, but almost all IO in a JavaScript runtime requires
+asynchronous functions. To allow synchronous IO to work, Pyodide uses stack
+switching. When the JavaScript runtime supports
+[JavaScript Promise Integration](https://blog.pyodide.org/posts/jspi/), Pyodide
+uses it to allow synchronous functions to block for completion of a promise.
+They suspend Python execution and return control to the JavaScript event loop.
+The event loop resumes Python execution at some point after the promise is
+settled.
 
-{py:func}`~pyodide.ffi.run_sync` blocks until an awaitable is resolved and
-returns its result:
+The following operations start a virtual thread:
 
-```python
-from pyodide.ffi import run_sync
-from js import fetch
+- From JavaScript, call:
+ * an async Python function
+ * a synchronous Python function with {js:func}`~pyodide.ffi.PyCallable.callPromising`
+ * {js:func}`~pyodide.runPythonAsync`.
+- From Python, call:
+ * {py:func}`asyncio.gather`,
+ * {py:func}`asyncio.create_task`,
+ * any other function that starts an asyncio task.
 
-response = run_sync(fetch("data.json"))
-```
-
-## Functions that switch stacks
-
-These functions suspend the Python call stack when stack switching is
-available:
+The following functions suspend Python execution:
 
 - {py:func}`~pyodide.ffi.run_sync`
 - {py:func}`time.sleep`
 - {py:meth}`loop.run_until_complete() <asyncio.loop.run_until_complete>`
 - {py:func}`asyncio.run`
 - Blocking socket and TLS operations with {ref}`Node.js sockets <node-socket>`
+- Any other function that calls one of these functions
 
-Without stack switching (no JSPI, or a call stack that cannot be suspended),
-{py:func}`time.sleep` blocks the thread like in native Python, and the other
-functions raise an error.
+Calling one of these functions works like a hidden `await`. Consider the
+following example:
 
-## Other tasks can run during the call
+```python
+import asyncio
+import time
 
-Because these functions suspend instead of blocking, calling one of them from a
-coroutine lets other tasks run, even though the coroutine has no `await`. If the
-tasks share state, updates can get lost:
+async def ticker():
+    for i in range(3):
+        print("tick", i)
+        await asyncio.sleep(0.1)
+
+async def main():
+    task = asyncio.create_task(ticker())
+    print("before sleep")
+    time.sleep(1)  # No await, but ticker() runs here
+    print("after sleep")
+    await task
+
+await main()
+```
+
+In native Python, {py:func}`time.sleep` blocks the thread, so `ticker()` cannot
+start until `main()` reaches `await task`. With stack switching, `ticker()` runs
+while `main()` is suspended in {py:func}`time.sleep`:
+
+```text
+# Native Python     # Pyodide with stack switching
+before sleep        before sleep
+after sleep         tick 0
+tick 0              tick 1
+tick 1              tick 2
+tick 2              after sleep
+```
+
+## An example of thread unsafety
+
+Here is an example of race conditions caused by mixing thread unsafe code with
+stack switching. To exhibit thread unsafety, we start two virtual threads that
+manipulate the same data.
+
+```pyodide
+pyodide.runPython(`
+  import time
+
+  balance = 100
+
+  def withdraw(amount):
+      global balance
+      current = balance
+      time.sleep(0.01)  # Suspends, and the other call runs here
+      balance = current - amount
+`);
+const withdraw = pyodide.globals.get("withdraw");
+await Promise.all([withdraw.callPromising(10), withdraw.callPromising(20)]);
+console.log(pyodide.globals.get("balance")); // 80, not 70
+```
+
+Both calls read the balance before either one writes it:
+
+```mermaid
+sequenceDiagram
+    participant A as withdraw(10)
+    participant S as balance
+    participant B as withdraw(20)
+    A->>S: reads 100
+    Note over A: time.sleep() suspends
+    B->>S: reads 100
+    Note over B: time.sleep() suspends
+    A->>S: resumes and writes 90
+    B->>S: resumes and writes 80
+    Note over A,B: withdraw(10) is lost
+```
+
+The same happens with tasks started from Python:
 
 ```python
 import asyncio
@@ -74,45 +140,57 @@ async def withdraw(amount):
     time.sleep(0.01)  # No await, but other tasks run here
     balance = current - amount
 
-await asyncio.gather(withdraw(30), withdraw(50))
-print(balance)  # 50, not 20
+await asyncio.gather(withdraw(10), withdraw(20))
+print(balance)  # 80, not 70
 ```
 
 In native Python, {py:func}`time.sleep` blocks the thread, so each `withdraw()`
-runs to the end before the next one starts, and the balance is `20`. In Pyodide,
-both tasks read the balance before either one writes it:
+task runs to the end before the next one starts, and the balance is `70`.
 
-```mermaid
-sequenceDiagram
-    participant A as withdraw(30)
-    participant S as balance
-    participant B as withdraw(50)
-    A->>S: reads 100
-    Note over A: time.sleep() suspends
-    B->>S: reads 100
-    Note over B: time.sleep() suspends
-    A->>S: resumes and writes 70
-    B->>S: resumes and writes 50
-    Note over A,B: withdraw(30) is lost
-```
+## Making it thread safe
 
-JavaScript can also call into Python while the stack is suspended, for example
-from an event handler.
-
-If other tasks or callbacks share state with the calling code, treat each call
-to these functions as an `await` point. To keep other tasks out of a section that
-calls them, guard the section with an {py:class}`asyncio.Lock` that every task
-acquires:
-
+To make it thread safe, we need to make it async-safe. The asynchronous version
+should be written as follows:
 ```python
 lock = asyncio.Lock()
+balance = 100
 
-async def withdraw(amount):
+async def withdraw_async(amount):
     global balance
     async with lock:
         current = balance
-        time.sleep(0.01)  # Other tasks run, but cannot enter this section
+        await asyncio.sleep(0.01)
         balance = current - amount
 ```
 
-With the lock, the balance is `20`, as in native Python.
+For the synchronous version, we can't use a normal synchronous
+{py:class}`threading.Lock` because all virtual threads run on the same real
+thread, so waiting for a {py:class}`threading.Lock` blocks thread forever.
+Instead we need a lock that stack switches:
+
+The synchronous version requires a stack switching lock:
+```python
+class Lock:
+    def __init__(self):
+        self._lock = asyncio.Lock()
+
+    def __enter__(self):
+        run_sync(self._lock.acquire())
+
+    def __exit__(self, *args):
+        self._lock.release()
+```
+
+Then we put this lock around the critical section:
+```python
+lock = Lock()
+balance = 100
+
+def withdraw_sync(amount):
+    global balance
+    with lock:
+        current = balance
+        time.sleep(0.01)
+        balance = current - amount
+```
+
