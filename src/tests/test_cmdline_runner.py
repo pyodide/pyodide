@@ -562,6 +562,49 @@ def test_os_exit_in_atexit(selenium):
 
 
 @only_node
+def test_atexit_after_exception(selenium):
+    result = subprocess.run(
+        [
+            script_path,
+            "-c",
+            """\
+import atexit
+atexit.register(print, "atexit ran")
+print("not flushed yet", end=" ")
+raise ValueError("oops")
+""",
+        ],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 1
+    assert result.stdout == "not flushed yet atexit ran\n"
+    assert result.stderr.strip().endswith("ValueError: oops")
+
+
+@only_node
+def test_os_exit_in_atexit_after_exception(selenium):
+    result = subprocess.run(
+        [
+            script_path,
+            "-c",
+            """\
+import atexit, os
+atexit.register(os._exit, 12)
+raise ValueError("oops")
+""",
+        ],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+    )
+    assert result.returncode == 12
+    assert result.stdout == ""
+    assert result.stderr.strip().endswith("ValueError: oops")
+
+
+@only_node
 def test_cpp_exceptions(selenium, venv):
     result = install_pkg(venv, "test-cpp-exceptions2")
     print(result.stdout)

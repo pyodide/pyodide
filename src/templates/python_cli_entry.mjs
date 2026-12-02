@@ -336,7 +336,9 @@ async function main() {
     py._api.fatal_error(e);
   }
   if (errcode) {
-    process.exit(errcode);
+    // Finalize like CPython does, so that atexit handlers run and stdout is
+    // flushed. We don't wait for pending tasks here.
+    handleExit(errcode);
   }
   py.runPython("loop._decrement_in_progress()", { globals: sideGlobals });
 }
