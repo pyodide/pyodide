@@ -91,6 +91,12 @@ myst:
   `NameError` when the last statement is a bare annotation such as `x: int`.
   {pr}`6583`
 
+- {{ Fix }} `pyfetch` raises `OSError` again instead of `AbortError` when a
+  request fails for a reason other than an abort, such as a network or CORS
+  error. When reading the body of a `FetchResponse` fails the same way, its
+  methods now raise `OSError` instead of `AttributeError`.
+  {issue}`5028`
+
 ### Python / JavaScript type conversions
 
 - {{ Fix }} Fixed a memory leak that could occur when a JavaScript error passed
