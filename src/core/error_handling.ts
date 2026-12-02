@@ -70,6 +70,35 @@ function convertCppException(e: any) {
 Tests.convertCppException = convertCppException;
 
 let fatal_error_occurred = false;
+function disablePublicApi(reason: string) {
+  let msg = `Pyodide already ${reason} and can no longer be used.`;
+  for (let key of Reflect.ownKeys(API.public_api)) {
+    if ((typeof key === "string" && key.startsWith("_")) || key === "version") {
+      continue;
+    }
+    Object.defineProperty(API.public_api, key, {
+      enumerable: true,
+      configurable: true,
+      get: () => {
+        throw new Error(msg);
+      },
+    });
+  }
+}
+
+function handleExit(e: any): never {
+  try {
+    disablePublicApi("exited");
+    if (API.on_exit) {
+      API.on_exit(e);
+    }
+  } catch (err2) {
+    console.error("Another error occurred while handling the exit:");
+    console.error(err2);
+  }
+  throw e;
+}
+
 /**
  * Signal a fatal error.
  *
@@ -106,42 +135,25 @@ API.fatal_error = function (e: any): never {
   // Mark e so we know not to handle it later in EM_JS wrappers
   e.pyodide_fatal_error = true;
   fatal_error_occurred = true;
-  const isexit = e instanceof Exit;
-  if (!isexit) {
-    console.error(
-      "Pyodide has suffered a fatal error. Please report this to the Pyodide maintainers.",
-    );
-    console.error("The cause of the fatal error was:");
-    if (API.inTestHoist) {
-      // Test hoist won't print the error object in a useful way so convert it to
-      // string.
-      console.error(e.toString());
-      console.error(e.stack);
-    } else {
-      console.error(e);
-    }
+  if (e instanceof Exit) {
+    // Not a fatal error, but it gets here the same way.
+    handleExit(e);
+  }
+  console.error(
+    "Pyodide has suffered a fatal error. Please report this to the Pyodide maintainers.",
+  );
+  console.error("The cause of the fatal error was:");
+  if (API.inTestHoist) {
+    // Test hoist won't print the error object in a useful way so convert it to
+    // string.
+    console.error(e.toString());
+    console.error(e.stack);
+  } else {
+    console.error(e);
   }
   try {
-    if (!isexit) {
-      _dump_traceback();
-    }
-    let reason = isexit ? "exited" : "fatally failed";
-    let msg = `Pyodide already ${reason} and can no longer be used.`;
-    for (let key of Reflect.ownKeys(API.public_api)) {
-      if (
-        (typeof key === "string" && key.startsWith("_")) ||
-        key === "version"
-      ) {
-        continue;
-      }
-      Object.defineProperty(API.public_api, key, {
-        enumerable: true,
-        configurable: true,
-        get: () => {
-          throw new Error(msg);
-        },
-      });
-    }
+    _dump_traceback();
+    disablePublicApi("fatally failed");
     if (API.on_fatal) {
       API.on_fatal(e);
     }
