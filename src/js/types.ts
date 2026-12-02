@@ -545,7 +545,7 @@ export interface API {
   loadDynlib: (
     lib: string,
     global: boolean,
-    searchDirs?: string[] | undefined,z
+    searchDirs?: string[] | undefined,
     readFileFunc?: (path: string) => Uint8Array,
   ) => Promise<void>;
   install: (
