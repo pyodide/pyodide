@@ -1,0 +1,45 @@
+From 520528d361f19e38254a3c38a72a477e20947984 Mon Sep 17 00:00:00 2001
+From: "Miss Islington (bot)"
+ <31488909+miss-islington@users.noreply.github.com>
+Date: Sun, 13 Sep 2026 16:01:59 -0700
+Subject: [PATCH 11/11] gh-156762: Fix tp_clear slot signature for
+ operator.methodcaller()
+
+methodcaller_clear() returned void while the tp_clear slot is called as
+a function that returns int. WebAssembly checks the signature of an
+indirect call, so the garbage collector clearing a methodcaller trapped
+with "null function or function signature mismatch".
+
+Backport of https://github.com/python/cpython/pull/157449, which is in
+CPython 3.14.8 and later. The test and the NEWS entry are left out.
+
+Co-authored-by: Shamil <ashm.tech@proton.me>
+Co-authored-by: Victor Stinner <vstinner@python.org>
+---
+ Modules/_operator.c | 3 ++-
+ 1 file changed, 2 insertions(+), 1 deletion(-)
+
+diff --git a/Modules/_operator.c b/Modules/_operator.c
+index 1cc05c3..f56c543 100644
+--- a/Modules/_operator.c
++++ b/Modules/_operator.c
+@@ -1740,7 +1740,7 @@ methodcaller_new(PyTypeObject *type, PyObject *args, PyObject *kwds)
+     return (PyObject *)mc;
+ }
+ 
+-static void
++static int
+ methodcaller_clear(PyObject *op)
+ {
+     methodcallerobject *mc = methodcallerobject_CAST(op);
+@@ -1749,6 +1749,7 @@ methodcaller_clear(PyObject *op)
+     Py_CLEAR(mc->kwds);
+     Py_CLEAR(mc->vectorcall_args);
+     Py_CLEAR(mc->vectorcall_kwnames);
++    return 0;
+ }
+ 
+ static void
+-- 
+2.54.0 (Apple Git-157)
+
