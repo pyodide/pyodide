@@ -70,6 +70,10 @@ function convertCppException(e: any) {
 Tests.convertCppException = convertCppException;
 
 let fatal_error_occurred = false;
+
+/**
+ * Make the public API throw when it is used. pyodide._module stays accessible.
+ */
 function disablePublicApi(reason: string) {
   let msg = `Pyodide already ${reason} and can no longer be used.`;
   for (let key of Reflect.ownKeys(API.public_api)) {
@@ -86,6 +90,10 @@ function disablePublicApi(reason: string) {
   }
 }
 
+/**
+ * The runtime exited because of os._exit() or a call to exit() in C. This is
+ * not an error, but the interpreter can't be used afterwards.
+ */
 function handleExit(e: any): never {
   try {
     disablePublicApi("exited");
