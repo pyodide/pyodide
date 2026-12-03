@@ -79,7 +79,7 @@ myst:
   {js:func}`~exports.loadPyodide` now rejects saying which file failed and the
   status. Before, it parsed the error page as JSON and rejected with a
   `SyntaxError`.
-  {pr}`PR_NUMBER`
+  {pr}`6615`
 
 - {{ API }} `pyodide.registerComlink()` is deprecated and has no effect. It
   never worked as intended: Comlink proxies were always detected like ordinary
