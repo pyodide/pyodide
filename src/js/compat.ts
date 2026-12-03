@@ -254,6 +254,11 @@ export async function loadLockFile(lockFileURL: string): Promise<Lockfile> {
     return JSON.parse(package_string);
   } else {
     let response = await fetch(lockFileURL);
+    if (!response.ok) {
+      throw new Error(
+        `Failed to load '${lockFileURL}': request failed (${response.status}).`,
+      );
+    }
     return await response.json();
   }
 }
