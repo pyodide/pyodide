@@ -1331,34 +1331,55 @@ def test_reentrant_fatal(selenium_standalone_refresh):
     )
 
 
-@run_in_pyodide
-def _trigger_fatal_with_failing_lockout(selenium):
-    from _pyodide_core import trigger_fatal_error
+def _trigger_fatal_error(selenium):
+    # Trigger the fatal error from a synchronous runPython call: in an async
+    # context (e.g., inside run_in_pyodide) the fatal error ends up as an
+    # unhandled rejection.
+    selenium.run_js(
+        """
+        try {
+            pyodide.runPython(`
+                from _pyodide_core import trigger_fatal_error
+                trigger_fatal_error()
+            `);
+        } catch (e) {
+            self.fatalError = e;
+        }
+        """
+    )
+    return selenium.run_js(
+        """
+        return (
+            self.onFatalArg === self.fatalError &&
+            self.onFatalArg.pyodide_fatal_error
+        );
+        """
+    )
 
-    import js
-    import pyodide_js
+
+@run_in_pyodide
+def _setup_failing_lockout(selenium):
     from pyodide.code import run_js
-    from pyodide.ffi import to_js
 
     run_js("pyodide._api.on_fatal = (e) => { self.onFatalArg = e; };")
     # A non-configurable property makes the public API lockout throw.
-    descriptor = to_js(
-        {"value": 1, "configurable": False}, dict_converter=js.Object.fromEntries
+    run_js(
+        """
+        Object.defineProperty(pyodide, "nonConfigurableForTest", {
+            value: 1,
+            configurable: false,
+        });
+        """
     )
-    js.Object.defineProperty(pyodide_js, "nonConfigurableForTest", descriptor)
-    trigger_fatal_error()
 
 
 @pytest.mark.skip_refcount_check
 def test_on_fatal_called_when_lockout_fails(selenium_standalone_refresh):
     """on_fatal must be called even if locking out the public API throws."""
     selenium = selenium_standalone_refresh
-    with pytest.raises(
-        selenium.JavascriptException, match="intentionally triggered fatal error"
-    ):
-        _trigger_fatal_with_failing_lockout(selenium)
+    _setup_failing_lockout(selenium)
+    assert _trigger_fatal_error(selenium) is True
 
-    assert selenium.run_js("return self.onFatalArg?.pyodide_fatal_error") is True
     # The rest of the public API is still locked out.
     with pytest.raises(selenium.JavascriptException, match="can no longer be used"):
         selenium.run_js("pyodide.runPython('1')")
@@ -1366,9 +1387,7 @@ def test_on_fatal_called_when_lockout_fails(selenium_standalone_refresh):
 
 
 @run_in_pyodide
-def _trigger_fatal_with_failing_dump_traceback(selenium):
-    from _pyodide_core import trigger_fatal_error
-
+def _setup_failing_dump_traceback(selenium):
     from pyodide.code import run_js
 
     run_js("pyodide._api.on_fatal = (e) => { self.onFatalArg = e; };")
@@ -1385,19 +1404,15 @@ def _trigger_fatal_with_failing_dump_traceback(selenium):
         };
         """
     )
-    trigger_fatal_error()
 
 
 @pytest.mark.skip_refcount_check
 def test_on_fatal_called_when_dump_traceback_fails(selenium_standalone_refresh):
     """on_fatal must be called even if dumping the traceback throws."""
     selenium = selenium_standalone_refresh
-    with pytest.raises(
-        selenium.JavascriptException, match="intentionally triggered fatal error"
-    ):
-        _trigger_fatal_with_failing_dump_traceback(selenium)
+    _setup_failing_dump_traceback(selenium)
+    assert _trigger_fatal_error(selenium) is True
 
-    assert selenium.run_js("return self.onFatalArg?.pyodide_fatal_error") is True
     logs = selenium.logs
     assert "Another error occurred while handling the fatal error" in logs
     assert "stdout write failed for test" in logs
