@@ -60,6 +60,26 @@ def _relaxed_call_sig_cached(func: Callable[..., Any]) -> Signature | None:
     return _relaxed_call_sig(func)
 
 
+class _IdentityKey:
+    """Cache key that compares the wrapped callable by identity"""
+
+    __slots__ = ("func",)
+
+    def __init__(self, func: Callable[..., Any]):
+        self.func = func
+
+    def __hash__(self) -> int:
+        return id(self.func)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, _IdentityKey) and self.func is other.func
+
+
+@lru_cache
+def _relaxed_call_sig_cached_by_identity(key: _IdentityKey) -> Signature | None:
+    return _relaxed_call_sig(key.func)
+
+
 def _do_call(
     func: Callable[..., Any], sig: Signature, args: Any, kwargs: dict[str, Any]
 ) -> Any:
@@ -102,7 +122,8 @@ def relaxed_call(func: Callable[..., RetType], *args: Any, **kwargs: Any) -> Ret
     try:
         sig = _relaxed_call_sig_cached(func)
     except TypeError:
-        sig = _relaxed_call_sig(func)
+        # Not hashable, so cache on the identity of the callable instead
+        sig = _relaxed_call_sig_cached_by_identity(_IdentityKey(func))
     if sig is None:
         return func(*args, **kwargs)
     return _do_call(func, sig, args, kwargs)
