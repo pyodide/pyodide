@@ -1331,6 +1331,76 @@ def test_reentrant_fatal(selenium_standalone_refresh):
     )
 
 
+@run_in_pyodide
+def _trigger_fatal_with_failing_lockout(selenium):
+    import js
+    import pyodide_js
+    from _pyodide_core import trigger_fatal_error
+    from pyodide.code import run_js
+    from pyodide.ffi import to_js
+
+    run_js("pyodide._api.on_fatal = (e) => { self.onFatalArg = e; };")
+    # A non-configurable property makes the public API lockout throw.
+    descriptor = to_js(
+        {"value": 1, "configurable": False}, dict_converter=js.Object.fromEntries
+    )
+    js.Object.defineProperty(pyodide_js, "nonConfigurableForTest", descriptor)
+    trigger_fatal_error()
+
+
+@pytest.mark.skip_refcount_check
+def test_on_fatal_called_when_lockout_fails(selenium_standalone_refresh):
+    """on_fatal must be called even if locking out the public API throws."""
+    selenium = selenium_standalone_refresh
+    with pytest.raises(
+        selenium.JavascriptException, match="intentionally triggered fatal error"
+    ):
+        _trigger_fatal_with_failing_lockout(selenium)
+
+    assert selenium.run_js("return self.onFatalArg?.pyodide_fatal_error") is True
+    # The rest of the public API is still locked out.
+    with pytest.raises(selenium.JavascriptException, match="can no longer be used"):
+        selenium.run_js("pyodide.runPython('1')")
+    assert "Another error occurred while handling the fatal error" in selenium.logs
+
+
+@run_in_pyodide
+def _trigger_fatal_with_failing_dump_traceback(selenium):
+    from _pyodide_core import trigger_fatal_error
+    from pyodide.code import run_js
+
+    run_js("pyodide._api.on_fatal = (e) => { self.onFatalArg = e; };")
+    # Make writes to fd 1 (which _dump_traceback uses) throw a non-errno error
+    # so that it propagates out of _dump_traceback.
+    run_js(
+        """
+        const stream = pyodide.FS.getStream(1);
+        stream.stream_ops = {
+            ...stream.stream_ops,
+            write() {
+                throw new Error("stdout write failed for test");
+            },
+        };
+        """
+    )
+    trigger_fatal_error()
+
+
+@pytest.mark.skip_refcount_check
+def test_on_fatal_called_when_dump_traceback_fails(selenium_standalone_refresh):
+    """on_fatal must be called even if dumping the traceback throws."""
+    selenium = selenium_standalone_refresh
+    with pytest.raises(
+        selenium.JavascriptException, match="intentionally triggered fatal error"
+    ):
+        _trigger_fatal_with_failing_dump_traceback(selenium)
+
+    assert selenium.run_js("return self.onFatalArg?.pyodide_fatal_error") is True
+    logs = selenium.logs
+    assert "Another error occurred while handling the fatal error" in logs
+    assert "stdout write failed for test" in logs
+
+
 def test_weird_throws(selenium):
     """Throw strange Javascript garbage and make sure we survive."""
     selenium.run_js(
