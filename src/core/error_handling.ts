@@ -121,19 +121,24 @@ API.fatal_error = function (e: any): never {
       console.error(e);
     }
   }
-  try {
-    if (!isexit) {
+  const reportRecursiveError = (err2: any) => {
+    console.error("Another error occurred while handling the fatal error:");
+    console.error(err2);
+  };
+  if (!isexit) {
+    try {
       _dump_traceback();
+    } catch (err2) {
+      reportRecursiveError(err2);
     }
-    let reason = isexit ? "exited" : "fatally failed";
-    let msg = `Pyodide already ${reason} and can no longer be used.`;
-    for (let key of Reflect.ownKeys(API.public_api)) {
-      if (
-        (typeof key === "string" && key.startsWith("_")) ||
-        key === "version"
-      ) {
-        continue;
-      }
+  }
+  let reason = isexit ? "exited" : "fatally failed";
+  let msg = `Pyodide already ${reason} and can no longer be used.`;
+  for (let key of Reflect.ownKeys(API.public_api)) {
+    if ((typeof key === "string" && key.startsWith("_")) || key === "version") {
+      continue;
+    }
+    try {
       Object.defineProperty(API.public_api, key, {
         enumerable: true,
         configurable: true,
@@ -141,13 +146,16 @@ API.fatal_error = function (e: any): never {
           throw new Error(msg);
         },
       });
+    } catch (err2) {
+      reportRecursiveError(err2);
     }
+  }
+  try {
     if (API.on_fatal) {
       API.on_fatal(e);
     }
   } catch (err2) {
-    console.error("Another error occurred while handling the fatal error:");
-    console.error(err2);
+    reportRecursiveError(err2);
   }
   throw e;
 };
