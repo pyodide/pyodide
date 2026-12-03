@@ -458,6 +458,8 @@ EM_JS_NUM(errcode, jslib_init_buffers_js, (), {
   API.get_buffer_datatype = function (jsobj) {
     return (
       buffer_datatype_map.get(
+        // Any typed array or subclass of typed array will be detected using typedArrayToStringTag,
+        // ArrayBuffer and DataView are detected via normal `toStringTag`.
         typedArrayToStringTag.call(jsobj) ||
           jsobj[Symbol.toStringTag] ,
       ) || [0, 0, false]
