@@ -444,6 +444,15 @@ EM_JS_NUM(errcode, jslib_init_buffers_js, (), {
   const typedArrayToStringTag = Object.getOwnPropertyDescriptor(
     Object.getPrototypeOf(Uint8Array.prototype),
     Symbol.toStringTag,
+  // Get the toStringTag getter from the internal TypedArray prototype.
+  // This getter reads the internal typed array name so it does not care
+  // about subclassing.
+  // The TypedArray prototype isn't directly exposed, so we get to it
+  // by walking the prototype chain of Uint8Array.
+  const typedArrayProto = Object.getPrototypeOf(Uint8Array.prototype);
+  const typedArrayToStringTag = Object.getOwnPropertyDescriptor(
+    typedArrayProto,
+    Symbol.toStringTag,
   ).get;
 
   API.get_buffer_datatype = function (jsobj) {
