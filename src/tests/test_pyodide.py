@@ -1333,9 +1333,10 @@ def test_reentrant_fatal(selenium_standalone_refresh):
 
 @run_in_pyodide
 def _trigger_fatal_with_failing_lockout(selenium):
+    from _pyodide_core import trigger_fatal_error
+
     import js
     import pyodide_js
-    from _pyodide_core import trigger_fatal_error
     from pyodide.code import run_js
     from pyodide.ffi import to_js
 
@@ -1367,6 +1368,7 @@ def test_on_fatal_called_when_lockout_fails(selenium_standalone_refresh):
 @run_in_pyodide
 def _trigger_fatal_with_failing_dump_traceback(selenium):
     from _pyodide_core import trigger_fatal_error
+
     from pyodide.code import run_js
 
     run_js("pyodide._api.on_fatal = (e) => { self.onFatalArg = e; };")
