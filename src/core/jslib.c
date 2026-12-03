@@ -450,8 +450,7 @@ EM_JS_NUM(errcode, jslib_init_buffers_js, (), {
     return (
       buffer_datatype_map.get(
         typedArrayToStringTag.call(jsobj) ||
-          jsobj[Symbol.toStringTag] ||
-          jsobj.constructor?.name,
+          jsobj[Symbol.toStringTag] ,
       ) || [0, 0, false]
     );
   };
