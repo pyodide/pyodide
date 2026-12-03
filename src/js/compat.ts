@@ -259,7 +259,15 @@ export async function loadLockFile(lockFileURL: string): Promise<Lockfile> {
         `Failed to load '${lockFileURL}': request failed (${response.status}).`,
       );
     }
-    return await response.json();
+    try {
+      return await response.json();
+    } catch (e) {
+      // Name the file. In Chromium, a body the browser parses in its own
+      // code can also reject without firing unhandledrejection.
+      throw new Error(`Failed to load '${lockFileURL}': not valid JSON.`, {
+        cause: e,
+      });
+    }
   }
 }
 
