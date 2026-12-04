@@ -23,7 +23,7 @@ def fix_pyodide_ffi_path():
     This patches `ModuleAnalyzer` to tell it to look for the source of things
     from `pyodide.ffi` in `_pyodide._core_docs`.
     """
-    from sphinx.ext.autodoc import ModuleAnalyzer
+    from sphinx.pycode import ModuleAnalyzer
 
     orig_for_module = ModuleAnalyzer.for_module.__func__
 
