@@ -280,7 +280,11 @@ async function initializeConfiguration(
 
   if (!options.lockFileContents) {
     const lockFileURL = options.lockFileURL ?? indexURL + "pyodide-lock.json";
-    options.lockFileContents = loadLockFile(lockFileURL);
+    const lockFile = loadLockFile(lockFileURL);
+    // Prevent an unhandled rejection (which ends Node) if loading fails before
+    // it is awaited; the failure reaches loadPyodide through packageIndexReady.
+    lockFile.catch(() => {});
+    options.lockFileContents = lockFile;
     // packageBaseUrl isn't present, try using base location of lockFileUrl. If
     // lockFileURL is relative, use location as the base URL.
     options.packageBaseUrl ??= calculateInstallBaseUrl(lockFileURL);
