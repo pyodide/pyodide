@@ -57,7 +57,7 @@ myst:
   In this case, stdin is now treated as empty and reading from it returns EOF.
   {issue}`5798`
 
-- {{ Fix }} Pyodide now starts with `PYTHON_LAZY_IMPORTS=all` on Python 3.15.
+- {{ Fix }} The Pyodide interpreter now starts correctly if `PYTHON_LAZY_IMPORTS` is set to `all` on Python 3.15.
   {pr}`6616`
 
 ### JavaScript API
