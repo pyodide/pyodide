@@ -1863,6 +1863,30 @@ def test_args_OO(selenium_standalone_noload):
     assert not doc
 
 
+def test_lazy_imports_all(selenium_standalone_noload):
+    selenium = selenium_standalone_noload
+    result = selenium.run_js(
+        """
+        let pyodide = await loadPyodide({
+            env: { PYTHON_LAZY_IMPORTS: "all" },
+        });
+        const mode = pyodide.runPython(`import sys; sys.get_lazy_imports()`);
+        // colorsys is not imported while bootstrapping
+        const before = pyodide.runPython(`import colorsys; "colorsys" in sys.modules`);
+        const rgb = pyodide.runPython(`list(colorsys.hsv_to_rgb(0, 0, 1))`).toJs();
+        const after = pyodide.runPython(`"colorsys" in sys.modules`);
+        const sum = await pyodide.runPythonAsync(`
+            import asyncio
+            await asyncio.sleep(0)
+            import json
+            sum(json.loads("[1, 2, 3]"))
+        `);
+        return [mode, before, rgb, after, sum];
+        """
+    )
+    assert result == ["all", False, [1, 1, 1], True, 6]
+
+
 @pytest.mark.xfail_browsers(chrome="Node only", firefox="Node only", safari="Node only")
 def test_relative_index_url(selenium, tmp_path):
     tmp_dir = Path(tmp_path)
