@@ -371,12 +371,14 @@ function js2python_convertOther(value, context) {
   }
   if (typeTag === "[object ArrayBuffer]" || ArrayBuffer.isView(value)) {
     let [format_utf8, itemsize] = API.get_buffer_datatype(value);
-    return _JsBuffer_CopyIntoMemoryView(
-      value,
-      value.byteLength,
-      format_utf8,
-      itemsize,
-    );
+    if (itemsize) {
+      return _JsBuffer_CopyIntoMemoryView(
+        value,
+        value.byteLength,
+        format_utf8,
+        itemsize,
+      );
+    }
   }
   return undefined;
 }
