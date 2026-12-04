@@ -1,4 +1,4 @@
-From eb28c306f9e1afd3e8fa00db83386ca5e322306f Mon Sep 17 00:00:00 2001
+From 8f77e56266fbd8f8e7f1925662bf4788779312d3 Mon Sep 17 00:00:00 2001
 From: Hood Chatham <roberthoodchatham@gmail.com>
 Date: Fri, 20 Feb 2026 17:02:46 +0100
 Subject: [PATCH 08/11] Export _Py_emscripten_signal_clock and
@@ -11,18 +11,18 @@ _Py_emscripten_signal_in_memory = signum
 _Py_emscripten_signal_clock = 0
 ```
 ---
- Python/emscripten_signal.c | 10 ++++++----
- 1 file changed, 6 insertions(+), 4 deletions(-)
+ Python/emscripten_signal.c | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
 
 diff --git a/Python/emscripten_signal.c b/Python/emscripten_signal.c
-index 561b5b73cd6..8d91e29c1a6 100644
+index 561b5b73cd6..9bcdc0d5648 100644
 --- a/Python/emscripten_signal.c
 +++ b/Python/emscripten_signal.c
-@@ -25,21 +25,23 @@ EM_JS(int, _Py_CheckEmscriptenSignals_Helper, (void), {
+@@ -25,14 +25,16 @@ EM_JS(int, _Py_CheckEmscriptenSignals_Helper, (void), {
  });
  
  EMSCRIPTEN_KEEPALIVE int Py_EMSCRIPTEN_SIGNAL_HANDLING = 0;
-+EMSCRIPTEN_KEEPALIVE int _Py_emscripten_signal_in_memory = 0;
++int _Py_emscripten_signal_in_memory = 0;
  
  void
  _Py_CheckEmscriptenSignals(void)
@@ -38,14 +38,6 @@ index 561b5b73cd6..8d91e29c1a6 100644
      if (signal) {
          PyErr_SetInterruptEx(signal);
      }
- }
- 
- #define PY_EMSCRIPTEN_SIGNAL_INTERVAL 50
--int _Py_emscripten_signal_clock = PY_EMSCRIPTEN_SIGNAL_INTERVAL;
-+EMSCRIPTEN_KEEPALIVE int _Py_emscripten_signal_clock = PY_EMSCRIPTEN_SIGNAL_INTERVAL;
- 
- void
- _Py_CheckEmscriptenSignalsPeriodically(void)
 -- 
 2.55.0
 
