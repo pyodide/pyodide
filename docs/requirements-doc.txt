@@ -18,4 +18,3 @@ sphinx-click>=6.0.0
 sphinx-design>=0.3.0
 sphinx-issues
 sphinx-js>=5.0.0
-sphinx_book_theme
