@@ -128,18 +128,28 @@ html_baseurl = os.environ.get("READTHEDOCS_CANONICAL_URL", "")
 # The theme to use for HTML and HTML Help pages.  See the documentation for
 # a list of builtin themes.
 #
-html_theme = "sphinx_book_theme"
+html_theme = "shibuya"
 
 # theme-specific options
 html_theme_options: dict[str, Any] = {
-    "logo": {
-        "image_light": "_static/img/pyodide-logo-light.svg",
-        "image_dark": "_static/img/pyodide-logo-dark.svg",
-    },
+    "light_logo": "_static/img/pyodide-logo-light.svg",
+    "dark_logo": "_static/img/pyodide-logo-dark.svg",
     "announcement": "",
-    "repository_url": "https://github.com/pyodide/pyodide",
-    "use_repository_button": True,
-    "extra_footer": f"<p>{domain_notice_message}</p>",
+    "github_url": "https://github.com/pyodide/pyodide",
+    "x_url": "https://twitter.com/pyodide",
+    "bluesky_url": "https://bsky.app/profile/pyodide.org",
+    "mastodon_url": "https://fosstodon.org/@pyodide",
+    "discord_url": "https://discord.gg/cRxMCG5kJQ",
+    "linkedin_url": "https://www.linkedin.com/company/pyodide",
+}
+
+html_context = {
+    "source_type": "github",
+    "source_user": "pyodide",
+    "source_repo": "pyodide",
+    "source_version": "main",
+    "source_docs_path": "/docs/",
+    "domain_notice_message": domain_notice_message,
 }
 
 # paths that contain custom static files (such as style sheets)
