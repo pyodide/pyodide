@@ -703,6 +703,8 @@ class LegacyReader {
         buffer = buffer.subarray(written);
       }
       if (!(val && val.length > 0) || this.autoEOF || buffer.length === 0) {
+        // Only insert EOF once the current chunk is fully drained (!this.saved),
+        // not mid-chunk on small reads.
         this.insertEOF =
           bytesRead > 0 && this.autoEOF && !this.saved && lastwritten !== 10;
         return bytesRead;
