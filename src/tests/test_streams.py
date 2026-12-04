@@ -363,6 +363,51 @@ def test_custom_stdin_string_noautoeof(selenium):
         setStdin()
 
 
+@pytest.mark.parametrize("auto_eof", [True, False])
+@run_in_pyodide
+def test_custom_stdin_multibyte_small_buffer(selenium, auto_eof):
+    import os
+
+    from pyodide.code import run_js
+    from pyodide_js import setStdin
+
+    stdin = run_js(
+        """
+        const sg = ["😀", "é", null][Symbol.iterator]();
+        () => sg.next().value;
+        """
+    )
+    try:
+        setStdin(stdin=stdin, autoEOF=auto_eof)
+        chunks = []
+        while chunk := os.read(0, 1):
+            chunks.append(chunk)
+        assert b"".join(chunks).decode("utf-8") == "😀\né\n"
+    finally:
+        setStdin()
+
+
+@run_in_pyodide
+def test_custom_stdin_multibyte_buffer_boundary(selenium):
+    import sys
+
+    from pyodide.code import run_js
+    from pyodide_js import setStdin
+
+    expected = "a" * 8190 + "😀\n"
+    stdin = run_js(
+        """
+        const sg = ["a".repeat(8190) + "😀", null][Symbol.iterator]();
+        () => sg.next().value;
+        """
+    )
+    try:
+        setStdin(stdin=stdin, autoEOF=False)
+        assert sys.stdin.read() == expected
+    finally:
+        setStdin()
+
+
 @run_in_pyodide
 def test_stdin_error(selenium):
     import pytest

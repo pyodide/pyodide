@@ -624,7 +624,7 @@ class LegacyReader {
   infunc: InFuncType;
   autoEOF: boolean;
   index: number;
-  saved: Uint8Array | string | undefined;
+  saved: Uint8Array | undefined;
   insertEOF: boolean;
   isatty: boolean;
 
@@ -637,7 +637,7 @@ class LegacyReader {
     this.insertEOF = false;
   }
 
-  _getInput(): Uint8Array | string | number | undefined {
+  _getInput(): Uint8Array | number | undefined {
     if (this.saved) {
       return this.saved;
     }
@@ -661,7 +661,7 @@ class LegacyReader {
       if (!val.endsWith("\n")) {
         val += "\n";
       }
-      return val;
+      return textencoder.encode(val);
     }
     if (Object.prototype.toString.call(val) === "[object ArrayBuffer]") {
       return new Uint8Array(val as ArrayBuffer);
@@ -688,30 +688,25 @@ class LegacyReader {
       }
       let lastwritten;
       if (val && val.length > 0) {
-        if (typeof val === "string") {
-          let { read, written } = textencoder.encodeInto(val, buffer);
-          this.saved = val.slice(read);
-          bytesRead += written!;
-          lastwritten = buffer[written! - 1];
-          buffer = buffer.subarray(written);
+        let written;
+        if (val.length > buffer.length) {
+          buffer.set(val.subarray(0, buffer.length));
+          this.saved = val.subarray(buffer.length);
+          written = buffer.length;
         } else {
-          let written;
-          if (val.length > buffer.length) {
-            buffer.set(val.subarray(0, buffer.length));
-            this.saved = val.subarray(buffer.length);
-            written = buffer.length;
-          } else {
-            buffer.set(val);
-            this.saved = undefined;
-            written = val.length;
-          }
-          bytesRead += written;
-          lastwritten = buffer[written - 1];
-          buffer = buffer.subarray(written);
+          buffer.set(val);
+          this.saved = undefined;
+          written = val.length;
         }
+        bytesRead += written;
+        lastwritten = buffer[written - 1];
+        buffer = buffer.subarray(written);
       }
       if (!(val && val.length > 0) || this.autoEOF || buffer.length === 0) {
-        this.insertEOF = bytesRead > 0 && this.autoEOF && lastwritten !== 10;
+        // Only insert EOF once the current chunk is fully drained (!this.saved),
+        // not mid-chunk on small reads.
+        this.insertEOF =
+          bytesRead > 0 && this.autoEOF && !this.saved && lastwritten !== 10;
         return bytesRead;
       }
     }
