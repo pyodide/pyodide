@@ -838,7 +838,7 @@ API.finalizeBootstrap = function (
     // When restoring a snapshot, _pyodide_core is already in sys.modules.
     syncUpSnapshotLoad1();
   } else {
-    let [err, captured_stderr] = API.rawRun("import _pyodide_core");
+    let [err, captured_stderr] = API.rawRun("__import__('_pyodide_core')");
     if (err) {
       API.fatal_loading_error(
         "Failed to import _pyodide_core\n",
