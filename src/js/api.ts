@@ -143,6 +143,23 @@ export class PyodideAPI_ {
   static setStderr = setStderr;
 
   /**
+   * Sets a callback invoked when the Python runtime exits through ``os._exit()``
+   * or a C-level exit. Pass ``undefined`` to remove the callback.
+   */
+  static setOnExit(handler?: (error: any) => void): void {
+    API.on_exit = handler;
+  }
+
+  /**
+   * Sets a callback invoked after a fatal runtime error disables the public API.
+   * When no exit handler is set, the exit path falls back to this callback.
+   * Pass ``undefined`` to remove the callback.
+   */
+  static setOnFatal(handler?: (error: any) => void): void {
+    API.on_fatal = handler;
+  }
+
+  /**
    *
    * An alias to the global Python namespace.
    *
