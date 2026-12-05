@@ -1210,8 +1210,8 @@ def test_exit_hook(selenium_standalone_refresh):
     calls = selenium_standalone_refresh.run_js(
         """
         const calls = [];
-        pyodide._api.on_exit = (e) => calls.push(["exit", e.name, e.status]);
-        pyodide._api.on_fatal = (e) => calls.push(["fatal", e.name]);
+        pyodide.setOnExit((e) => calls.push(["exit", e.name, e.status]));
+        pyodide.setOnFatal((e) => calls.push(["fatal", e.name]));
         try {
             pyodide.runPython("import os; os._exit(3)");
         } catch (e) {
@@ -1237,7 +1237,7 @@ def test_exit_hook_falls_back_to_on_fatal(selenium_standalone_refresh):
     calls = selenium_standalone_refresh.run_js(
         """
         const calls = [];
-        pyodide._api.on_fatal = (e) => calls.push([e.name, e.status]);
+        pyodide.setOnFatal((e) => calls.push([e.name, e.status]));
         try {
             pyodide.runPython("import os; os._exit(3)");
         } catch (e) {}
