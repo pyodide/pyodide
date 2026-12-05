@@ -61,6 +61,7 @@ myst:
 
 - {{ API }} Added `pyodide.setOnExit()` and `pyodide.setOnFatal()` for
   installing or removing runtime lifecycle callbacks. See {issue}`6620`.
+  {pr}`6624`
 
 - {{ Fix }} {js:func}`~pyodide.loadPackage` now rejects with an
   `AggregateError` if one or more packages fail to load instead of only logging
