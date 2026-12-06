@@ -102,6 +102,29 @@ def test_zoneinfo_uses_c_extension(selenium):
 
 
 @run_in_pyodide
+def test_zoneinfo_tzdata_hint(selenium):
+    import sys
+    from types import ModuleType
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    import pytest
+
+    with pytest.raises(ZoneInfoNotFoundError) as exc_info:
+        ZoneInfo("UTC")
+    [note] = exc_info.value.__notes__
+    assert 'micropip.install("tzdata")' in note
+    assert 'pyodide.loadPackage("tzdata")' in note
+
+    sys.modules["tzdata"] = ModuleType("tzdata")
+    try:
+        with pytest.raises(ZoneInfoNotFoundError) as exc_info:
+            ZoneInfo("Not/A_Zone")
+    finally:
+        del sys.modules["tzdata"]
+    assert not hasattr(exc_info.value, "__notes__")
+
+
+@run_in_pyodide
 def test_zipimport_traceback(selenium):
     """
     Test that traceback of modules loaded from zip file are shown as intended.
