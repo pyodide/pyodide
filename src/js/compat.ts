@@ -254,7 +254,24 @@ export async function loadLockFile(lockFileURL: string): Promise<Lockfile> {
     return JSON.parse(package_string);
   } else {
     let response = await fetch(lockFileURL);
-    return await response.json();
+    if (!response.ok) {
+      throw new Error(
+        `Failed to load '${lockFileURL}': request failed (${response.status}).`,
+      );
+    }
+    // Read, then parsed here rather than by response.json(): a download that
+    // breaks off still fails as the network error it is, and a body that
+    // isn't JSON fails naming the file. (In Chromium, a body the browser
+    // parses in its own code can also reject without firing
+    // unhandledrejection.)
+    const text = await response.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error(`Failed to load '${lockFileURL}': not valid JSON.`, {
+        cause: e,
+      });
+    }
   }
 }
 
