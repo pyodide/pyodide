@@ -549,23 +549,25 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install -e ./pyodide-build
 
+      # Artifacts don't preserve file permissions
+      - name: Make the interpreter executable
+        if: runner.os != 'Windows'
+        run: chmod +x dist/python
+
       - name: Run cmdline-runner pytest tests
         env:
           PYODIDE_ROOT: ${{ github.workspace }}
         run: |
           python -m pytest src/tests/test_cmdline_runner.py -m cmdline_runner -v
 
-      # TODO (before merge): Replace this with pyodide-build's integration_tests when
-      # https://github.com/pyodide/pyodide-build/pull/452 is merged
-      - name: Run cmdline-runner smoke tests (attrs)
+      # pyodide venv smoke test (runs the attrs test suite), maintained in pyodide-build
+      - name: Run pyodide venv smoke test
         if: ${{ !cancelled() }}
-        shell: bash -l {0}
+        working-directory: pyodide-build
+        env:
+          PYODIDE_ROOT: ${{ github.workspace }}
         run: |
-          if [ "$RUNNER_OS" == "Windows" ]; then
-            ./tools/cmdline_runner_test/run.bat
-          else
-            ./tools/cmdline_runner_test/run
-          fi
+          python -m pytest integration_tests/test_pyodide_venv.py -v
 
   test-db-integration:
     name: Test DB integrations
