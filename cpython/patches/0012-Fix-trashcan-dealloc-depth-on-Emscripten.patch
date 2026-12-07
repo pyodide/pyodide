@@ -1,0 +1,30 @@
+From ed45822f24a2355ed2fc2ee18939b9e09eb79ccf Mon Sep 17 00:00:00 2001
+From: Julian Herrera <vidjuheffex@users.noreply.github.com>
+Date: Sun, 7 Dec 2025 00:00:00 +0000
+Subject: [PATCH 12/12] Fix trashcan dealloc depth on Emscripten
+Fixes: https://github.com/pyodide/pyodide/issues/6626
+---
+ Include/cpython/object.h | 12 +++++++++++-
+ 1 file changed, 11 insertions(+), 1 deletion(-)
+diff --git a/Include/cpython/object.h b/Include/cpython/object.h
+index 6cb2c40..bf47957 100644
+--- a/Include/cpython/object.h
++++ b/Include/cpython/object.h
+@@ -476,11 +476,21 @@ passed as second argument to Py_TRASHCAN_BEGIN().
+ #define Py_TRASHCAN_HEADROOM 50
++#if defined(__EMSCRIPTEN__)
++#define _PyTrashcan_MaybeDefer(tstate) \
++    ((Py_C_RECURSION_LIMIT - (tstate)->c_recursion_remaining) >= Py_TRASHCAN_HEADROOM)
++#else
++#define _PyTrashcan_MaybeDefer(tstate) \
++    ((tstate)->c_recursion_remaining <= Py_TRASHCAN_HEADROOM)
++#endif
+ #define Py_TRASHCAN_BEGIN(op, dealloc) \
+ do { \
+     PyThreadState *tstate = PyThreadState_Get(); \
+-    if (tstate->c_recursion_remaining <= Py_TRASHCAN_HEADROOM && Py_TYPE(op)->tp_dealloc == (destructor)dealloc) { \
++    if (_PyTrashcan_MaybeDefer(tstate) && Py_TYPE(op)->tp_dealloc == (destructor)dealloc) { \
+         _PyTrash_thread_deposit_object(tstate, (PyObject *)op); \
+         break; \
+     } \
+     tstate->c_recursion_remaining--;
