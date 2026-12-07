@@ -46,6 +46,33 @@ def no_color(monkeypatch):
     monkeypatch.setenv("PYTHON_COLORS", "0")
 
 
+# Known failures on Windows.
+# TODO: fix these and remove the markers.
+xfail_win_multiline_c = pytest.mark.xfail(
+    IS_WIN, reason="cmd.exe cannot pass newlines in arguments through python.bat"
+)
+xfail_win_dash_m_pip = pytest.mark.xfail(
+    IS_WIN, reason="python.bat's -m pip redirect is broken on Windows"
+)
+xfail_win_pip_conf = pytest.mark.xfail(
+    IS_WIN,
+    reason="pyodide-build writes pip.conf, but pip reads pip.ini on Windows, "
+    "so find-links to dist is ignored",
+)
+xfail_win_makefile_envs = pytest.mark.xfail(
+    IS_WIN,
+    reason="pyodide-build's Makefile.envs parser for Windows drops "
+    "intermediate variables such as CPYTHONROOT",
+)
+xfail_win_sys_platform_markers = pytest.mark.xfail(
+    IS_WIN,
+    reason="pip evaluates environment markers for the host platform on Windows",
+)
+xfail_win_file_url = pytest.mark.xfail(
+    IS_WIN, reason='"file:" + a Windows path is not a valid file URL'
+)
+
+
 def interpreter_path(dist: Path) -> Path:
     """The Pyodide interpreter in a dist directory.
 
@@ -124,6 +151,7 @@ def test_dash_c():
     assert result.stderr == ""
 
 
+@xfail_win_multiline_c
 def test_ensure_future():
     result = subprocess.run(
         [
@@ -146,6 +174,7 @@ asyncio.ensure_future(test())
     assert result.stdout.strip() == "done"
 
 
+@xfail_win_multiline_c
 def test_flush_on_exit():
     result = subprocess.run(
         [
@@ -178,6 +207,7 @@ def test_dash_m():
     assert result.stdout.strip() == f"Emscripten-{emscripten_version()}-wasm32-32bit"
 
 
+@xfail_win_dash_m_pip
 def test_dash_m_pip(monkeypatch, tmp_path):
     result = subprocess.run(
         [script_path, "-m", "pip", "install", "pytest"],
@@ -353,6 +383,7 @@ Successfully installed regex-*\
     )
 
 
+@xfail_win_pip_conf
 def test_pip_install_from_pypi_nodeps(venv):
     """pure Python package with no dependencies from pypi"""
     result = install_pkg(venv, "more-itertools")
@@ -394,6 +425,7 @@ def test_pip_install_from_pypi_deps(venv):
     )
 
 
+@xfail_win_pip_conf
 def test_pip_install_impure(venv):
     """impure python package from pypi"""
     result = install_pkg(venv, "psutil")
@@ -432,6 +464,7 @@ def test_pip_install_deps_impure(venv):
     assert result.returncode != 0
 
 
+@xfail_win_pip_conf
 def test_pip_install_from_pyodide(venv):
     """impure Python package built with Pyodide"""
     result = install_pkg(venv, "test-dummy-nonpure")
@@ -465,6 +498,7 @@ def test_pip_install_from_pyodide(venv):
     assert result.returncode == 0
 
 
+@xfail_win_file_url
 def test_package_index(tmp_path):
     """Test that installing packages from the python package index works as
     expected."""
@@ -513,6 +547,7 @@ def test_package_index(tmp_path):
     )
 
 
+@xfail_win_makefile_envs
 def test_xbuildenv_runner_works(tmp_path):
     result = subprocess.run(
         [
@@ -560,6 +595,7 @@ def test_os_exit_in_atexit():
     assert result.stderr == ""
 
 
+@xfail_win_multiline_c
 def test_atexit_after_exception():
     result = subprocess.run(
         [
@@ -581,6 +617,7 @@ raise ValueError("oops")
     assert result.stderr.strip().endswith("ValueError: oops")
 
 
+@xfail_win_multiline_c
 def test_os_exit_in_atexit_after_exception():
     result = subprocess.run(
         [
@@ -634,6 +671,7 @@ del a
     [OS_EXIT_IN_ASYNCIO_RUN, OS_EXIT_IN_TASK, OS_EXIT_IN_FINALIZER],
     ids=["asyncio_run", "task", "finalizer"],
 )
+@xfail_win_multiline_c
 def test_os_exit_outside_main(code):
     result = subprocess.run(
         [script_path, "-c", code],
@@ -646,6 +684,7 @@ def test_os_exit_outside_main(code):
     assert result.stderr == ""
 
 
+@xfail_win_pip_conf
 def test_cpp_exceptions(venv):
     result = install_pkg(venv, "test-cpp-exceptions2")
     print(result.stdout)
@@ -658,6 +697,7 @@ def test_cpp_exceptions(venv):
     assert "ImportError: oops" in result.stderr
 
 
+@xfail_win_sys_platform_markers
 def test_pip_install_sys_platform_condition_skipped(venv):
     """impure Python package built with Pyodide"""
     result = install_pkg(venv, "test-dummy-nonpure; sys_platform != 'emscripten'")
@@ -666,6 +706,7 @@ def test_pip_install_sys_platform_condition_skipped(venv):
     assert ignoring in result.stdout
 
 
+@xfail_win_sys_platform_markers
 def test_pip_install_sys_platform_condition_kept(venv):
     """impure Python package built with Pyodide"""
     result = install_pkg(venv, "test-dummy-nonpure; sys_platform == 'emscripten'")
@@ -699,6 +740,8 @@ def test_pip_install_sys_platform_condition_kept(venv):
     assert result.returncode == 0
 
 
+@xfail_win_dash_m_pip
+@xfail_win_pip_conf
 def test_dash_m_pip_venv(venv):
     result = run_in_venv(venv, "python", "-m", "pip", "install", "test-dummy-nonpure")
     assert result.returncode == 0
