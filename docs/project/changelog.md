@@ -79,6 +79,12 @@ myst:
   fails to load or instantiate. Before, it never settled.
   {pr}`6584`
 
+- {{ Fix }} When the request for the lock file fails with an HTTP error, or
+  returns something that isn't JSON, {js:func}`~exports.loadPyodide` now
+  rejects saying which file failed and why. Before, it parsed the error page
+  as JSON and rejected with a bare `SyntaxError`.
+  {pr}`6615`
+
 - {{ API }} `pyodide.registerComlink()` is deprecated and has no effect. It
   never worked as intended: Comlink proxies were always detected like ordinary
   JavaScript objects.

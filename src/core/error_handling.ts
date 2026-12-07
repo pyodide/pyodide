@@ -70,6 +70,57 @@ function convertCppException(e: any) {
 Tests.convertCppException = convertCppException;
 
 let fatal_error_occurred = false;
+
+function reportRecursiveError(during: string, err2: any) {
+  console.error(`Another error occurred while handling the ${during}:`);
+  console.error(err2);
+}
+
+/**
+ * Make the public API throw when it is used. pyodide._module stays accessible.
+ *
+ * A key that can't be redefined is reported with onError and skipped, so the
+ * rest of the API is still disabled.
+ */
+function disablePublicApi(reason: string, onError: (err2: any) => void) {
+  let msg = `Pyodide already ${reason} and can no longer be used.`;
+  for (let key of Reflect.ownKeys(API.public_api)) {
+    if ((typeof key === "string" && key.startsWith("_")) || key === "version") {
+      continue;
+    }
+    try {
+      Object.defineProperty(API.public_api, key, {
+        enumerable: true,
+        configurable: true,
+        get: () => {
+          throw new Error(msg);
+        },
+      });
+    } catch (err2) {
+      onError(err2);
+    }
+  }
+}
+
+/**
+ * The runtime exited because of os._exit() or a call to exit() in C. This is
+ * not an error, but the interpreter can't be used afterwards.
+ */
+function handleExit(e: any): never {
+  const onError = (err2: any) => reportRecursiveError("exit", err2);
+  disablePublicApi("exited", onError);
+  try {
+    // on_fatal used to be called for exits too, so fall back to it.
+    const hook = API.on_exit ?? API.on_fatal;
+    if (hook) {
+      hook(e);
+    }
+  } catch (err2) {
+    onError(err2);
+  }
+  throw e;
+}
+
 /**
  * Signal a fatal error.
  *
@@ -106,56 +157,38 @@ API.fatal_error = function (e: any): never {
   // Mark e so we know not to handle it later in EM_JS wrappers
   e.pyodide_fatal_error = true;
   fatal_error_occurred = true;
-  const isexit = e instanceof Exit;
-  if (!isexit) {
-    console.error(
-      "Pyodide has suffered a fatal error. Please report this to the Pyodide maintainers.",
-    );
-    console.error("The cause of the fatal error was:");
-    if (API.inTestHoist) {
-      // Test hoist won't print the error object in a useful way so convert it to
-      // string.
-      console.error(e.toString());
-      console.error(e.stack);
-    } else {
-      console.error(e);
-    }
+  if (e instanceof Exit) {
+    // Not a fatal error, but it gets here the same way.
+    handleExit(e);
   }
-  const reportRecursiveError = (err2: any) => {
-    console.error("Another error occurred while handling the fatal error:");
-    console.error(err2);
-  };
-  if (!isexit) {
-    try {
-      _dump_traceback();
-    } catch (err2) {
-      reportRecursiveError(err2);
-    }
+  console.error(
+    "Pyodide has suffered a fatal error. Please report this to the Pyodide maintainers.",
+  );
+  console.error("The cause of the fatal error was:");
+  if (API.inTestHoist) {
+    // Test hoist won't print the error object in a useful way so convert it to
+    // string.
+    console.error(e.toString());
+    console.error(e.stack);
+  } else {
+    console.error(e);
   }
-  let reason = isexit ? "exited" : "fatally failed";
-  let msg = `Pyodide already ${reason} and can no longer be used.`;
-  for (let key of Reflect.ownKeys(API.public_api)) {
-    if ((typeof key === "string" && key.startsWith("_")) || key === "version") {
-      continue;
-    }
-    try {
-      Object.defineProperty(API.public_api, key, {
-        enumerable: true,
-        configurable: true,
-        get: () => {
-          throw new Error(msg);
-        },
-      });
-    } catch (err2) {
-      reportRecursiveError(err2);
-    }
+  // Each step below gets its own try block: if one fails (e.g., dumping the
+  // traceback traps because memory is corrupted), the later steps must still
+  // run. In particular, embedders rely on on_fatal being called.
+  const onError = (err2: any) => reportRecursiveError("fatal error", err2);
+  try {
+    _dump_traceback();
+  } catch (err2) {
+    onError(err2);
   }
+  disablePublicApi("fatally failed", onError);
   try {
     if (API.on_fatal) {
       API.on_fatal(e);
     }
   } catch (err2) {
-    reportRecursiveError(err2);
+    onError(err2);
   }
   throw e;
 };
