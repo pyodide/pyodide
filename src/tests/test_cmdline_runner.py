@@ -36,6 +36,16 @@ PYVERSION = get_build_environment_vars(get_pyodide_root())["PYVERSION"]
 pyodide_root = get_pyodide_root()
 
 
+@pytest.fixture(autouse=True)
+def no_color(monkeypatch):
+    """Disable colored output in the CLI subprocesses so output can be compared
+    as plain text. CI sets FORCE_COLOR, which pip and Python tracebacks honor."""
+    for var in ["FORCE_COLOR", "CLICOLOR_FORCE", "PY_COLORS"]:
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("NO_COLOR", "1")
+    monkeypatch.setenv("PYTHON_COLORS", "0")
+
+
 def interpreter_path(dist: Path) -> Path:
     """The Pyodide interpreter in a dist directory.
 
