@@ -2,29 +2,64 @@ From ed45822f24a2355ed2fc2ee18939b9e09eb79ccf Mon Sep 17 00:00:00 2001
 From: Julian Herrera <vidjuheffex@users.noreply.github.com>
 Date: Sun, 7 Dec 2025 00:00:00 +0000
 Subject: [PATCH 12/12] Fix trashcan dealloc depth on Emscripten
+
+Python 3.14 moved deallocation trashcan logic into _Py_Dealloc() using
+machine stack margin. On Emscripten/WASM, margin can stay large while long
+tp_dealloc chains still overflow the engine stack (pyodide#6626).
+
+Defer at ~50 nested GC deallocs on __EMSCRIPTEN__ via a thread-local
+nesting counter.
+
 Fixes: https://github.com/pyodide/pyodide/issues/6626
 ---
- Include/cpython/object.h | 12 +++++++++++-
- 1 file changed, 11 insertions(+), 1 deletion(-)
-diff --git a/Include/cpython/object.h b/Include/cpython/object.h
-index 6cb2c40..bf47957 100644
---- a/Include/cpython/object.h
-+++ b/Include/cpython/object.h
-@@ -476,11 +476,21 @@ passed as second argument to Py_TRASHCAN_BEGIN().
- #define Py_TRASHCAN_HEADROOM 50
+ Objects/object.c | 26 +++++++++++++++++++++++++-
+ 1 file changed, 25 insertions(+), 1 deletion(-)
+
+diff --git a/Objects/object.c b/Objects/object.c
+index 8dc3ab9c2a..11ec28e1a9 100644
+--- a/Objects/object.c
++++ b/Objects/object.c
+@@ -3047,6 +3047,17 @@ _Py_Dealloc(PyObject *op)
+     destructor dealloc = type->tp_dealloc;
+     PyThreadState *tstate = _PyThreadState_GET();
+     intptr_t margin = _Py_RecursionLimit_GetMargin(tstate);
 +#if defined(__EMSCRIPTEN__)
-+#define _PyTrashcan_MaybeDefer(tstate) \
-+    ((Py_C_RECURSION_LIMIT - (tstate)->c_recursion_remaining) >= Py_TRASHCAN_HEADROOM)
-+#else
-+#define _PyTrashcan_MaybeDefer(tstate) \
-+    ((tstate)->c_recursion_remaining <= Py_TRASHCAN_HEADROOM)
++    enum { _Py_EM_TRASHCAN_UNWIND = 50 };
++    static _Thread_local int em_trash_nesting;
++    if (gc_flag && em_trash_nesting >= _Py_EM_TRASHCAN_UNWIND) {
++        _PyTrash_thread_deposit_object(tstate, (PyObject *)op);
++        return;
++    }
++    if (gc_flag) {
++        em_trash_nesting++;
++    }
 +#endif
- #define Py_TRASHCAN_BEGIN(op, dealloc) \
- do { \
-     PyThreadState *tstate = PyThreadState_Get(); \
--    if (tstate->c_recursion_remaining <= Py_TRASHCAN_HEADROOM && Py_TYPE(op)->tp_dealloc == (destructor)dealloc) { \
-+    if (_PyTrashcan_MaybeDefer(tstate) && Py_TYPE(op)->tp_dealloc == (destructor)dealloc) { \
-         _PyTrash_thread_deposit_object(tstate, (PyObject *)op); \
-         break; \
-     } \
-     tstate->c_recursion_remaining--;
+     if (margin < 2 && gc_flag) {
+         _PyTrash_thread_deposit_object(tstate, (PyObject *)op);
+         return;
+@@ -3071,6 +3082,12 @@ _Py_Dealloc(PyObject *op)
+     _PyReftracerTrack(op, PyRefTracer_DESTROY);
+     (*dealloc)(op);
+ 
++#if defined(__EMSCRIPTEN__)
++    if (gc_flag) {
++        em_trash_nesting--;
++    }
++#endif
++
+ #ifdef Py_DEBUG
+     // gh-89373: The tp_dealloc function must leave the current exception
+     // unchanged.
+@@ -3093,7 +3110,11 @@ _Py_Dealloc(PyObject *op)
+     Py_XDECREF(old_exc);
+     Py_DECREF(type);
+ #endif
+-    if (tstate->delete_later && margin >= 4 && gc_flag) {
++    if (tstate->delete_later && gc_flag
++#if defined(__EMSCRIPTEN__)
++            && em_trash_nesting < _Py_EM_TRASHCAN_UNWIND - 1
++#endif
++            && margin >= 4) {
+         _PyTrash_thread_destroy_chain(tstate);
+     }
+ }
