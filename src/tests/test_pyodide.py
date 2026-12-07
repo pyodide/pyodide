@@ -1441,6 +1441,7 @@ def _setup_failing_dump_traceback(selenium):
         stream.stream_ops = {
             ...stream.stream_ops,
             write() {
+                self.stdoutWriteFailed = true;
                 throw new Error("stdout write failed for test");
             },
         };
@@ -1455,9 +1456,8 @@ def test_on_fatal_called_when_dump_traceback_fails(selenium_standalone_refresh):
     _setup_failing_dump_traceback(selenium)
     assert _trigger_fatal_error(selenium) is True
 
-    logs = selenium.logs
-    assert "Another error occurred while handling the fatal error" in logs
-    assert "stdout write failed for test" in logs
+    assert selenium.run_js("return self.stdoutWriteFailed") is True
+    assert "Another error occurred while handling the fatal error" in selenium.logs
 
 
 def test_weird_throws(selenium):
