@@ -35,13 +35,13 @@ settled.
 The following operations start a virtual thread:
 
 - From JavaScript, call:
- * an async Python function
- * a synchronous Python function with {js:func}`~pyodide.ffi.PyCallable.callPromising`
- * {js:func}`~pyodide.runPythonAsync`.
+  * an async Python function
+  * a synchronous Python function with {js:func}`~pyodide.ffi.PyCallable.callPromising`
+  * {js:func}`~pyodide.runPythonAsync`.
 - From Python, call:
- * {py:func}`asyncio.gather`,
- * {py:func}`asyncio.create_task`,
- * any other function that starts an asyncio task.
+  * {py:func}`asyncio.gather`,
+  * {py:func}`asyncio.create_task`,
+  * any other function that starts an asyncio task.
 
 The following functions suspend Python execution:
 
