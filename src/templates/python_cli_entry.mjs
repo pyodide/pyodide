@@ -229,13 +229,9 @@ async function main() {
   py.setStdout();
   py.setStderr();
 
-  // os._exit() called from the event loop or from a finalizer reaches us as
-  // a fatal Exit error and not as an ExitStatus.
-  py._api.on_fatal = (e) => {
-    if (e.name === "Exit") {
-      process.exit(e.status);
-    }
-  };
+  // os._exit() called from the event loop or from a finalizer doesn't reach
+  // us as an ExitStatus.
+  py._api.on_exit = (e) => process.exit(e.status);
 
   try {
     await py.useNodeSockFS();

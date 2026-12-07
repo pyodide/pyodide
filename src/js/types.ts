@@ -500,6 +500,7 @@ export interface API {
   getTypeTag: (o: any) => string;
   inTestHoist?: boolean;
   on_fatal?: (e: any) => void;
+  on_exit?: (e: any) => void;
   _skip_unwind_fatal_error?: boolean;
   capture_stderr: () => void;
   restore_stderr: () => string;
