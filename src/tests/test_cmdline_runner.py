@@ -51,16 +51,6 @@ def no_color(monkeypatch):
 xfail_win_multiline_c = pytest.mark.xfail(
     IS_WIN, reason="cmd.exe cannot pass newlines in arguments through python.bat"
 )
-xfail_win_pip_conf = pytest.mark.xfail(
-    IS_WIN,
-    reason="pyodide-build writes pip.conf, but pip reads pip.ini on Windows, "
-    "so find-links to dist is ignored",
-)
-xfail_win_makefile_envs = pytest.mark.xfail(
-    IS_WIN,
-    reason="pyodide-build's Makefile.envs parser for Windows drops "
-    "intermediate variables such as CPYTHONROOT",
-)
 xfail_win_sys_platform_markers = pytest.mark.xfail(
     IS_WIN,
     reason="pip evaluates environment markers for the host platform on Windows",
@@ -376,7 +366,6 @@ Successfully installed regex-*\
     )
 
 
-@xfail_win_pip_conf
 def test_pip_install_from_pypi_nodeps(venv):
     """pure Python package with no dependencies from pypi"""
     result = install_pkg(venv, "more-itertools")
@@ -418,7 +407,6 @@ def test_pip_install_from_pypi_deps(venv):
     )
 
 
-@xfail_win_pip_conf
 def test_pip_install_impure(venv):
     """impure python package from pypi"""
     result = install_pkg(venv, "psutil")
@@ -457,7 +445,6 @@ def test_pip_install_deps_impure(venv):
     assert result.returncode != 0
 
 
-@xfail_win_pip_conf
 def test_pip_install_from_pyodide(venv):
     """impure Python package built with Pyodide"""
     result = install_pkg(venv, "test-dummy-nonpure")
@@ -539,7 +526,6 @@ def test_package_index(tmp_path):
     )
 
 
-@xfail_win_makefile_envs
 def test_xbuildenv_runner_works(tmp_path):
     result = subprocess.run(
         [
@@ -676,7 +662,6 @@ def test_os_exit_outside_main(code):
     assert result.stderr == ""
 
 
-@xfail_win_pip_conf
 def test_cpp_exceptions(venv):
     result = install_pkg(venv, "test-cpp-exceptions2")
     print(result.stdout)
@@ -732,7 +717,6 @@ def test_pip_install_sys_platform_condition_kept(venv):
     assert result.returncode == 0
 
 
-@xfail_win_pip_conf
 def test_dash_m_pip_venv(venv):
     result = run_in_venv(venv, "python", "-m", "pip", "install", "test-dummy-nonpure")
     assert result.returncode == 0
