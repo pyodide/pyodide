@@ -46,9 +46,9 @@ your browser. For further information, see the
 - If you wish to use Pyodide with a bundler, see [the documentation on Working with
   Bundlers](https://pyodide.org/en/stable/usage/working-with-bundlers.html)
 - If you are a Python package maintainer, see [the documentation on building and testing Python
-  packages](https://pyodide.org/en/stable/development/building-and-testing-packages.html).
+  packages](https://pyodide-build.readthedocs.io/en/latest/).
 - If you want to add a package to the Pyodide distribution, [see the documentation on adding
-  a package to the Pyodide distribution](https://pyodide.org/en/stable/development/new-packages.html)
+  a package to the Pyodide distribution](https://github.com/pyodide/pyodide-recipes#adding-a-new-package)
 - If you wish to experiment or contribute back to the Pyodide runtime, see the documentation on
   [building Pyodide from source](https://pyodide.org/en/stable/development/building-from-sources.html)
 

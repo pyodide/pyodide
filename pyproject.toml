@@ -160,6 +160,7 @@ markers = [
     "requires_dynamic_linking",
     "long_running: marks tests as long running (deselect with '-m \"not long_running\"')",
     "db: marks tests that require an external database server",
+    "cmdline_runner: marks tests of the command-line runner (select with '-m cmdline_runner')",
 ]
 
 [tool._pyodide]

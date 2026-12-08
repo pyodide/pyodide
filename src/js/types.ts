@@ -181,7 +181,7 @@ declare global {
     ptr: number,
     jsargs: any[],
     num_pos_args: number,
-    kwargs_names: string[],
+    kwargs_names: string[] | undefined,
     num_kwargs: number,
   ) => any;
   export const __iscoroutinefunction: (a: number) => number;
@@ -500,6 +500,7 @@ export interface API {
   getTypeTag: (o: any) => string;
   inTestHoist?: boolean;
   on_fatal?: (e: any) => void;
+  on_exit?: (e: any) => void;
   _skip_unwind_fatal_error?: boolean;
   capture_stderr: () => void;
   restore_stderr: () => string;

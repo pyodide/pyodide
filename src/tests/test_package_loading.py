@@ -934,6 +934,40 @@ def test_lock_file_contents_error(selenium_standalone_noload):
         )
 
 
+@pytest.mark.xfail_browsers(node="Node reads the lockfile from the file system")
+def test_lock_file_request_failed(selenium_standalone_noload, httpserver):
+    # An error page must not be parsed as the lockfile: loadPyodide rejects
+    # naming the file and the status, as loadBinaryFile does.
+    selenium = selenium_standalone_noload
+    httpserver.expect_oneshot_request("/pyodide-lock.json").respond_with_data(
+        "Service Unavailable",
+        headers={"Access-Control-Allow-Origin": "*"},
+        status=503,
+    )
+    lockfile_url = httpserver.url_for("/pyodide-lock.json")
+    message = re.escape(f"Failed to load '{lockfile_url}': request failed (503).")
+    with pytest.raises(selenium.JavascriptException, match=message):
+        selenium.run_js(f"await loadPyodide({{lockFileURL: {lockfile_url!r}}});")
+
+
+@pytest.mark.xfail_browsers(node="Node reads the lockfile from the file system")
+def test_lock_file_not_json(selenium_standalone_noload, httpserver):
+    # A page served in the lock file's place (by a misconfigured host or a
+    # proxy) is not parsed into a bare SyntaxError: loadPyodide rejects
+    # naming the file.
+    selenium = selenium_standalone_noload
+    httpserver.expect_oneshot_request("/pyodide-lock.json").respond_with_data(
+        "<!doctype html><title>Not the lock file</title>",
+        content_type="text/html",
+        headers={"Access-Control-Allow-Origin": "*"},
+        status=200,
+    )
+    lockfile_url = httpserver.url_for("/pyodide-lock.json")
+    message = re.escape(f"Failed to load '{lockfile_url}': not valid JSON.")
+    with pytest.raises(selenium.JavascriptException, match=message):
+        selenium.run_js(f"await loadPyodide({{lockFileURL: {lockfile_url!r}}});")
+
+
 def test_lock_file_contents_relative_file_name(selenium_standalone_noload, tmp_path):
     selenium = selenium_standalone_noload
     orig_lockfile = DIST_PATH / "pyodide-lock.json"
