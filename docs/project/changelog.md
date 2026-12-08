@@ -19,6 +19,10 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed `uv` failing to inspect a Pyodide virtual environment on
+  Windows.
+  {pr}`6630`
+
 - {{ Breaking }} Removed support for JSPI with Node 20. This support used an
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`

@@ -21,6 +21,27 @@ function windowsPathToUnix(path) {
 }
 
 /**
+ * Inverse of windowsPathToUnix: convert a mounted Emscripten drive path back
+ * to a native Windows path.
+ *
+ * For example, "/c/path/to/file" becomes "C:\path\to\file". Other paths are
+ * returned unchanged.
+ */
+function unixPathToWindows(path) {
+  if (process.platform !== "win32") {
+    return path;
+  }
+
+  const match = /^\/([a-z])(?:\/|$)/.exec(path);
+  if (!match) {
+    return path;
+  }
+
+  const rest = path.slice(2).replace(/\//g, "\\");
+  return `${match[1].toUpperCase()}:${rest || "\\"}`;
+}
+
+/**
  * Return native Windows drive roots referenced by paths and their Emscripten
  * mount points.
  *
@@ -149,6 +170,9 @@ function patchPlatformForUv(py) {
   }
 
   const virtualEnvPrefix = process.env.VIRTUAL_ENV || "/";
+  const baseExecutable = unixPathToWindows(
+    py.runPython("import sys; sys._base_executable"),
+  );
   py.runPython(
     `
     import sys
@@ -156,6 +180,7 @@ function patchPlatformForUv(py) {
     import os, ntpath, posixpath
     sys.prefix = "${escapeWindowsPath(virtualEnvPrefix)}"
     sys.executable = "${escapeWindowsPath(_sysExecutable)}"
+    sys._base_executable = "${escapeWindowsPath(baseExecutable)}"
     sysconfig._INSTALL_SCHEMES['venv'] = sysconfig._INSTALL_SCHEMES['nt_venv']
     def _abspath(path):
       """uv tries to call abspath on a windows path, make it work"""
