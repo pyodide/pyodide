@@ -51,9 +51,6 @@ def no_color(monkeypatch):
 xfail_win_multiline_c = pytest.mark.xfail(
     IS_WIN, reason="cmd.exe cannot pass newlines in arguments through python.bat"
 )
-xfail_win_dash_m_pip = pytest.mark.xfail(
-    IS_WIN, reason="python.bat's -m pip redirect is broken on Windows"
-)
 xfail_win_pip_conf = pytest.mark.xfail(
     IS_WIN,
     reason="pyodide-build writes pip.conf, but pip reads pip.ini on Windows, "
@@ -67,9 +64,6 @@ xfail_win_makefile_envs = pytest.mark.xfail(
 xfail_win_sys_platform_markers = pytest.mark.xfail(
     IS_WIN,
     reason="pip evaluates environment markers for the host platform on Windows",
-)
-xfail_win_file_url = pytest.mark.xfail(
-    IS_WIN, reason='"file:" + a Windows path is not a valid file URL'
 )
 
 
@@ -323,7 +317,6 @@ def test_dash_m():
     assert result.stdout.strip() == f"Emscripten-{emscripten_version()}-wasm32-32bit"
 
 
-@xfail_win_dash_m_pip
 def test_dash_m_pip(monkeypatch, tmp_path):
     result = subprocess.run(
         [script_path, "-m", "pip", "install", "pytest"],
@@ -547,7 +540,6 @@ def test_pip_install_from_pyodide(venv):
     assert result.returncode == 0
 
 
-@xfail_win_file_url
 def test_package_index(tmp_path):
     """Test that installing packages from the python package index works as
     expected."""
@@ -561,7 +553,7 @@ def test_package_index(tmp_path):
 
     pip_opts = [
         "--index-url",
-        "file:" + str((env_path / "xbuildenv/pyodide-root/package_index").resolve()),
+        (env_path / "xbuildenv/pyodide-root/package_index").resolve().as_uri(),
         "--platform=pyodide_2024_0_wasm32",
         "--only-binary=:all:",
         "--python-version=312",
@@ -789,7 +781,6 @@ def test_pip_install_sys_platform_condition_kept(venv):
     assert result.returncode == 0
 
 
-@xfail_win_dash_m_pip
 @xfail_win_pip_conf
 def test_dash_m_pip_venv(venv):
     result = run_in_venv(venv, "python", "-m", "pip", "install", "test-dummy-nonpure")

@@ -181,7 +181,7 @@ declare global {
     ptr: number,
     jsargs: any[],
     num_pos_args: number,
-    kwargs_names: string[],
+    kwargs_names: string[] | undefined,
     num_kwargs: number,
   ) => any;
   export const __iscoroutinefunction: (a: number) => number;
