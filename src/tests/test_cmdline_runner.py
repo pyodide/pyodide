@@ -126,6 +126,122 @@ def site_packages(venv: Path) -> Path:
     return venv / "lib" / python / "site-packages"
 
 
+@contextmanager
+def venv_ctxmgr(path):
+    if TYPE_CHECKING:
+        create_pyodide_venv: Any = None
+    else:
+        from pyodide_build.out_of_tree.venv import create_pyodide_venv
+
+    create_pyodide_venv(path)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def venv():
+    path = Path(".venv-pyodide-tmp-test")
+    with venv_ctxmgr(path) as venv:
+        yield venv
+
+
+def install_pkg(venv, pkgname):
+    return run_in_venv(
+        venv,
+        "pip",
+        "install",
+        pkgname,
+        "--disable-pip-version-check",
+    )
+
+
+def uninstall_pkg(venv, pkgname):
+    return run_in_venv(
+        venv,
+        "pip",
+        "uninstall",
+        pkgname,
+        "--disable-pip-version-check",
+        "-y",
+    )
+
+
+def check_installed_packages(venv, pkgs):
+    sp = site_packages(venv)
+    not_found = [
+        pkg for pkg in pkgs if not next(sp.glob(pkg + "*" + ".dist-info"), None)
+    ]
+    assert not_found == []
+
+
+def clean_pkg_install_stdout(stdout: str) -> str:
+    # delete lines indicating whether package was downloaded or used from cache
+    # since these don't reproduce.
+    # Normalize Windows paths (e.g. "Processing .\\dist\\...")
+    stdout = stdout.replace("\\", "/")
+    stdout = re.sub(r"^  .*?\n", "", stdout, flags=re.MULTILINE)
+    stdout = re.sub(r"^\[notice\].*?\n", "", stdout, flags=re.MULTILINE)
+    stdout = re.sub(r"^.*cached.*?\n", "", stdout, flags=re.MULTILINE)
+    stdout = re.sub(r"^.*Downloading.*?\n", "", stdout, flags=re.MULTILINE)
+    # Remove version numbers
+    stdout = re.sub(r"(?<=[<>=_-])[\d+](\.?_?[\d+])*", "*", stdout)
+    stdout = re.sub(r" (?:[A-Za-z]:)?/[a-zA-Z0-9/_.-]*/dist", " .../dist", stdout)
+    stdout = re.sub(r"cp[0-9]*", "cpxxx", stdout)
+
+    return stdout.strip()
+
+
+@pytest.fixture
+def uv() -> str:
+    """Path to the uv binary of the uv package.
+
+    Fails rather than skips when uv is missing, so that the uv tests don't
+    silently stop running in CI.
+    """
+    try:
+        from uv import find_uv_bin
+    except ImportError:
+        pytest.fail("uv is not installed. Run `pip install uv` to run the uv tests.")
+    return find_uv_bin()
+
+
+def uv_env(uv: str) -> dict[str, str]:
+    """Environment for running uv with the Pyodide interpreter."""
+    # uv sets UV for the interpreters it runs, which makes the CLI report
+    # host paths in sys.executable and friends.
+    return os.environ | {"UV": uv, "UV_PYTHON_DOWNLOADS": "never"}
+
+
+def run_uv(uv: str, *args: str | Path) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [uv, *args],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+        env=uv_env(uv),
+    )
+
+
+def assert_host_path_exists(name: str, path: str) -> None:
+    assert os.path.isabs(path), f"{name} should be an absolute path, got {path!r}"
+    assert os.path.exists(path), f"{name} does not exist: {path!r}"
+
+
+@pytest.fixture(params=["tmp_path", "pyodide_root"])
+def uv_venv_path(request, tmp_path):
+    if request.param == "tmp_path":
+        yield tmp_path / ".venv-uv"
+        return
+    path = pyodide_root / ".venv-uv-tmp-test"
+    shutil.rmtree(path, ignore_errors=True)
+    try:
+        yield path
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
 def test_python_version():
     result = subprocess.run(
         [script_path, "-V"], capture_output=True, encoding="utf8", check=False
@@ -262,27 +378,6 @@ def test_extra_mounts(tmp_path, monkeypatch):
     assert result.stderr == ""
 
 
-@contextmanager
-def venv_ctxmgr(path):
-    if TYPE_CHECKING:
-        create_pyodide_venv: Any = None
-    else:
-        from pyodide_build.out_of_tree.venv import create_pyodide_venv
-
-    create_pyodide_venv(path)
-    try:
-        yield path
-    finally:
-        shutil.rmtree(path, ignore_errors=True)
-
-
-@pytest.fixture(scope="module")
-def venv():
-    path = Path(".venv-pyodide-tmp-test")
-    with venv_ctxmgr(path) as venv:
-        yield venv
-
-
 def test_venv_success_log(capsys):
     with venv_ctxmgr(Path(".venv-pyodide-tmp-test")):
         msgs = [
@@ -313,52 +408,6 @@ def test_venv_pyodide_version(venv):
     assert result.returncode == 0
     assert result.stdout.strip() == pyodide.__version__
     assert result.stderr == ""
-
-
-def install_pkg(venv, pkgname):
-    return run_in_venv(
-        venv,
-        "pip",
-        "install",
-        pkgname,
-        "--disable-pip-version-check",
-    )
-
-
-def uninstall_pkg(venv, pkgname):
-    return run_in_venv(
-        venv,
-        "pip",
-        "uninstall",
-        pkgname,
-        "--disable-pip-version-check",
-        "-y",
-    )
-
-
-def check_installed_packages(venv, pkgs):
-    sp = site_packages(venv)
-    not_found = [
-        pkg for pkg in pkgs if not next(sp.glob(pkg + "*" + ".dist-info"), None)
-    ]
-    assert not_found == []
-
-
-def clean_pkg_install_stdout(stdout: str) -> str:
-    # delete lines indicating whether package was downloaded or used from cache
-    # since these don't reproduce.
-    # Normalize Windows paths (e.g. "Processing .\\dist\\...")
-    stdout = stdout.replace("\\", "/")
-    stdout = re.sub(r"^  .*?\n", "", stdout, flags=re.MULTILINE)
-    stdout = re.sub(r"^\[notice\].*?\n", "", stdout, flags=re.MULTILINE)
-    stdout = re.sub(r"^.*cached.*?\n", "", stdout, flags=re.MULTILINE)
-    stdout = re.sub(r"^.*Downloading.*?\n", "", stdout, flags=re.MULTILINE)
-    # Remove version numbers
-    stdout = re.sub(r"(?<=[<>=_-])[\d+](\.?_?[\d+])*", "*", stdout)
-    stdout = re.sub(r" (?:[A-Za-z]:)?/[a-zA-Z0-9/_.-]*/dist", " .../dist", stdout)
-    stdout = re.sub(r"cp[0-9]*", "cpxxx", stdout)
-
-    return stdout.strip()
 
 
 def test_clean_pkg_install_stdout():
@@ -772,3 +821,47 @@ def test_asyncio_run():
     assert result.returncode == 0
     assert result.stdout.strip() == "hi"
     assert result.stderr == ""
+
+
+def test_uv_sys_executable(uv, tmp_path):
+    """When run by uv, sys.executable and sys._base_executable must be host
+    paths that exist.
+    """
+    script = tmp_path / "print_executables.py"
+    script.write_text(
+        "import sys\nprint(sys.executable)\nprint(sys._base_executable)\n"
+    )
+    result = subprocess.run(
+        [script_path, script],
+        capture_output=True,
+        encoding="utf8",
+        check=False,
+        env=uv_env(uv),
+    )
+    assert result.returncode == 0, result.stderr
+    executable, base_executable = result.stdout.splitlines()
+    assert_host_path_exists("sys.executable", executable)
+    assert_host_path_exists("sys._base_executable", base_executable)
+
+
+def test_uv_venv(uv, uv_venv_path):
+    """Create a venv with uv from the Pyodide interpreter and install a
+    package into it."""
+    venv = uv_venv_path
+    result = run_uv(uv, "venv", "--python", script_path, venv)
+    assert result.returncode == 0, result.stderr
+
+    cfg = {}
+    for line in (venv / "pyvenv.cfg").read_text().splitlines():
+        key, sep, value = line.partition("=")
+        if sep:
+            cfg[key.strip()] = value.strip()
+    assert_host_path_exists("home in pyvenv.cfg", cfg["home"])
+
+    venv_python = venv_exe(venv, "python")
+    result = run_uv(uv, "pip", "install", "--python", venv_python, "six")
+    assert result.returncode == 0, result.stderr
+
+    result = run_in_venv(venv, "python", "-c", "import six; print(six.__name__)")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == "six\n"
