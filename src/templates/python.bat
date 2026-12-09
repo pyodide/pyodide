@@ -14,21 +14,7 @@ REM Set initial arguments placeholder for the Node flags
 set "NODE_ARGS="
 
 REM Redirect python -m pip to execute in host environment
-if /i "%~1"=="-m" if /i "%~2"=="pip" (
-    REM Shift arguments to remove "-m pip"
-    shift
-    shift
-
-    set "PIP_SCRIPT=%VENV_DIR%pip.bat"
-
-    if not exist "%PIP_SCRIPT%" (
-        >&2 echo Cannot find pyodide pip. Make a pyodide venv first?
-        exit /b 1
-    )
-
-    call "%PIP_SCRIPT%" %*
-    exit /b %ERRORLEVEL%
-)
+if /i "%~1"=="-m" if /i "%~2"=="pip" goto :redirect_pip
 
 REM Sadly, windows doesn't seem to have realpath-equivalent built-in commands that can resolve symlinks.
 REM Use 'dir /l' to get the symlink information and pipe it to findstr.
@@ -108,9 +94,40 @@ if ERRORLEVEL 1 (
     exit /b 1
 )
 
+REM Disable delayed expansion so that "!" in arguments (e.g. -c "print('hi!')")
+REM is passed through unchanged.
+setlocal DisableDelayedExpansion
+
 REM Compute our own path, not following symlinks and pass it in so that
 REM node_entry.mjs can set sys.executable correctly.
 REM Intentionally allow word splitting on %NODEFLAGS%.
-call node %NODEFLAGS% !NODE_ARGS! "%RESOLVED_DIR%python_cli_entry.mjs" --this-program="%THIS_PROGRAM%" %*
+call node %NODEFLAGS% %NODE_ARGS% "%RESOLVED_DIR%python_cli_entry.mjs" --this-program="%THIS_PROGRAM%" %*
 
+exit /b %ERRORLEVEL%
+
+:redirect_pip
+REM This uses labels rather than a parenthesized block: variables in a block
+REM are expanded before the block runs, so a "set" inside it has no effect on
+REM later lines of the same block.
+REM Disable delayed expansion so that "!" in arguments (e.g. "!=" in
+REM environment markers) is passed through unchanged.
+setlocal DisableDelayedExpansion
+set "PIP_SCRIPT=%VENV_DIR%pip.bat"
+if exist "%PIP_SCRIPT%" goto :collect_pip_args
+>&2 echo Cannot find pyodide pip. Make a pyodide venv first?
+exit /b 1
+
+:collect_pip_args
+REM %* is not affected by shift, so collect the arguments after "-m pip".
+shift
+shift
+set "PIP_ARGS="
+:collect_pip_args_loop
+if "%~1"=="" goto :run_pip
+set PIP_ARGS=%PIP_ARGS% %1
+shift
+goto :collect_pip_args_loop
+
+:run_pip
+call "%PIP_SCRIPT%" %PIP_ARGS%
 exit /b %ERRORLEVEL%
