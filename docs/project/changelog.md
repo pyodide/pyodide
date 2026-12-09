@@ -27,6 +27,10 @@ myst:
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
 
+- {{ Fix }} With JSPI, `asyncio.Runner` and `asyncio.run(..., loop_factory=...)`
+  can now be used while the `WebLoop` is running, like `asyncio.run()`.
+  {pr}`6633`
+
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
   119, Safari 17.4, and Node.js 22.3.
   {pr}`6465` {pr}`6637` {pr}`6658`
