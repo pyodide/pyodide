@@ -386,13 +386,7 @@ def test_pip_install_from_pypi_nodeps(venv):
         venv,
         "python",
         "-c",
-        dedent(
-            """
-                from more_itertools import chunked
-                iterable = range(9)
-                print(list(chunked(iterable, 3)))
-                """
-        ),
+        "from more_itertools import chunked; print(list(chunked(range(9), 3)))",
     )
     assert result.returncode == 0
     assert result.stdout == str([[0, 1, 2], [3, 4, 5], [6, 7, 8]]) + "\n"
@@ -465,12 +459,7 @@ def test_pip_install_from_pyodide(venv):
         venv,
         "python",
         "-c",
-        dedent(
-            r"""
-                import dummy_nonpure
-                print(dummy_nonpure.dummy())
-                """
-        ),
+        "import dummy_nonpure; print(dummy_nonpure.dummy())",
     )
     assert result.returncode == 0
     assert result.stdout == "dummy\n"
@@ -704,12 +693,7 @@ def test_pip_install_sys_platform_condition_kept(venv):
         venv,
         "python",
         "-c",
-        dedent(
-            r"""
-                import dummy_nonpure
-                print(dummy_nonpure.dummy())
-                """
-        ),
+        "import dummy_nonpure; print(dummy_nonpure.dummy())",
     )
     assert result.returncode == 0
     assert result.stdout == "dummy\n"
