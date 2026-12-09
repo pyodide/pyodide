@@ -723,7 +723,9 @@ handle_next_result_js,
 (JsVal res, int* done, char** msg),
 {
   let errmsg;
-  if(typeof res !== "object") {
+  if(res === null) {
+    errmsg = `Result should have type "object" not "null"`;
+  } else if(typeof res !== "object") {
     errmsg = `Result should have type "object" not "${typeof res}"`;
   } else if(typeof res.done === "undefined") {
     if (typeof res.then === "function") {
@@ -756,7 +758,7 @@ handle_next_result(JsVal next_res, PyObject** result, int objmap_flags){
     free(msg);
     FAIL();
   }
-  // For example `"done" in res` raised because res is null.
+  // Reading res.done or res.value raised, for example in a getter.
   FAIL_IF_JS_ERROR(jsresult);
   // If there was no "value", "idresult" will be jsundefined
   // so pyvalue will be set to Py_None.
