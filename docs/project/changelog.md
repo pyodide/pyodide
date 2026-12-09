@@ -19,6 +19,10 @@ myst:
 
 ### General
 
+- {{ Fix }} With JSPI, `asyncio.Runner` and `asyncio.run(..., loop_factory=...)`
+  can now be used while the `WebLoop` is running, like `asyncio.run()`.
+  {pr}`6633`
+
 - {{ Breaking }} Removed support for JSPI with Node 20. This support used an
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
