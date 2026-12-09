@@ -319,6 +319,17 @@ def uninstall_pkg(venv, pkgname):
     )
 
 
+@pytest.fixture
+def uninstall_dummy_nonpure(venv):
+    """Uninstall test-dummy-nonpure from the shared venv after the test.
+
+    The venv is shared by the whole module, so a test that fails after
+    installing the package would otherwise break later tests that install it.
+    """
+    yield
+    uninstall_pkg(venv, "test-dummy-nonpure")
+
+
 def check_installed_packages(venv, pkgs):
     sp = site_packages(venv)
     not_found = [
@@ -439,6 +450,7 @@ def test_pip_install_deps_impure(venv):
     assert result.returncode != 0
 
 
+@pytest.mark.usefixtures("uninstall_dummy_nonpure")
 def test_pip_install_from_pyodide(venv):
     """impure Python package built with Pyodide"""
     result = install_pkg(venv, "test-dummy-nonpure")
@@ -664,6 +676,7 @@ def test_cpp_exceptions(venv):
 
 
 @xfail_win_sys_platform_markers
+@pytest.mark.usefixtures("uninstall_dummy_nonpure")
 def test_pip_install_sys_platform_condition_skipped(venv):
     """impure Python package built with Pyodide"""
     result = install_pkg(venv, "test-dummy-nonpure; sys_platform != 'emscripten'")
@@ -673,6 +686,7 @@ def test_pip_install_sys_platform_condition_skipped(venv):
 
 
 @xfail_win_sys_platform_markers
+@pytest.mark.usefixtures("uninstall_dummy_nonpure")
 def test_pip_install_sys_platform_condition_kept(venv):
     """impure Python package built with Pyodide"""
     result = install_pkg(venv, "test-dummy-nonpure; sys_platform == 'emscripten'")
@@ -701,6 +715,7 @@ def test_pip_install_sys_platform_condition_kept(venv):
     assert result.returncode == 0
 
 
+@pytest.mark.usefixtures("uninstall_dummy_nonpure")
 def test_dash_m_pip_venv(venv):
     result = run_in_venv(venv, "python", "-m", "pip", "install", "test-dummy-nonpure")
     assert result.returncode == 0
