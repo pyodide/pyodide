@@ -773,6 +773,86 @@ def test_run_until_complete(selenium):
 
 
 @requires_jspi
+@run_in_pyodide
+def test_asyncio_runner(selenium):
+    """asyncio.Runner works inside a running WebLoop, like asyncio.run().
+
+    pytest-asyncio >= 1.0 drives every test through asyncio.Runner.
+    """
+    import asyncio
+    import contextvars
+
+    from js import sleep as js_sleep
+
+    outer_loop = asyncio.get_running_loop()
+    var = contextvars.ContextVar("var", default="unset")
+    log = []
+
+    async def background():
+        try:
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            log.append("cancelled")
+            raise
+
+    async def first():
+        assert asyncio.get_running_loop() is not outer_loop
+        asyncio.create_task(background())
+        var.set("set in first")
+        await asyncio.sleep(0.01)
+        await js_sleep(10)
+        return 1
+
+    async def second():
+        # Each run() shares the runner's context
+        return var.get()
+
+    async def fail():
+        await asyncio.sleep(0)
+        raise ValueError("oops")
+
+    with asyncio.Runner() as runner:
+        assert runner.run(first()) == 1
+        assert runner.run(second()) == "set in first"
+        try:
+            runner.run(fail())
+        except ValueError as e:
+            assert str(e) == "oops"
+        else:
+            raise AssertionError("expected ValueError")
+        assert asyncio._get_running_loop() is outer_loop
+        assert log == []
+    # close() cancels the tasks left on the runner's loop
+    assert log == ["cancelled"]
+    assert asyncio._get_running_loop() is outer_loop
+    assert asyncio.get_event_loop() is outer_loop
+    assert var.get() == "unset"
+
+
+@requires_jspi
+@run_in_pyodide
+def test_asyncio_run_loop_factory(selenium):
+    import asyncio
+
+    from pyodide.webloop import WebLoop
+
+    outer_loop = asyncio.get_running_loop()
+    loops = []
+
+    def loop_factory():
+        loop = WebLoop()
+        loops.append(loop)
+        return loop
+
+    async def main():
+        await asyncio.sleep(0)
+        return asyncio.get_running_loop()
+
+    assert asyncio.run(main(), loop_factory=loop_factory) is loops[0]
+    assert asyncio._get_running_loop() is outer_loop
+
+
+@requires_jspi
 def test_can_run_sync(selenium):
     results = selenium.run_js(
         """
