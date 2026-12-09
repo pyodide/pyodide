@@ -1133,6 +1133,7 @@ _orig_runner_run = asyncio.Runner.run
 _orig_runner_close = asyncio.Runner.close
 _orig_sleep = time.sleep
 
+
 @wraps(_orig_run)
 def _run(main, *, debug=None, loop_factory=None):
     from pyodide_js._api import config
