@@ -3014,10 +3014,10 @@ let type_to_array_map: Map<string, any> = new Map([
   ["u32", Uint32Array],
   ["i32", Int32Array],
   ["u32", Uint32Array],
-  // if these aren't available, will be globalThis.BigInt64Array will be
-  // undefined rather than raising a ReferenceError.
-  ["i64", globalThis.BigInt64Array],
-  ["u64", globalThis.BigUint64Array],
+  ["i64", BigInt64Array],
+  ["u64", BigUint64Array],
+  // If Float16Array isn't available, globalThis.Float16Array will be undefined
+  // rather than raising a ReferenceError.
   ["f16", globalThis.Float16Array],
   ["f32", Float32Array],
   ["f64", Float64Array],

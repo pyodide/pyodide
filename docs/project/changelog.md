@@ -133,6 +133,12 @@ myst:
   `constructor`.
   {pr}`6566`
 
+- {{ Fix }} Converting a big endian 64 bit integer buffer to JavaScript no
+  longer corrupts values such as `-1` in Safari and Bun. The byte swap went
+  through a `float64`, and JavaScriptCore replaces any value whose bytes look
+  like a NaN with a canonical NaN.
+  {pr}`6646`
+
 ## Version 314.0.8
 
 _November 13, 2026_
