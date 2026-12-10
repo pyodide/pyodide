@@ -811,10 +811,9 @@ function wrapPythonGlobals(globals_dict: PyDict, builtins_dict: PyDict) {
   });
 }
 
-let bootstrapFinalized: () => void;
-API.bootstrapFinalizedPromise = new Promise<void>(
-  (r) => (bootstrapFinalized = r),
-);
+const { promise: bootstrapFinalizedPromise, resolve: bootstrapFinalized } =
+  Promise.withResolvers<void>();
+API.bootstrapFinalizedPromise = bootstrapFinalizedPromise;
 
 /**
  * This function is called after the emscripten module is finished initializing,
@@ -897,6 +896,6 @@ API.finalizeBootstrap = function (
   // copy some last constants onto public API.
   pyodide.pyodide_py = API.pyodide_py;
   pyodide.globals = API.globals;
-  bootstrapFinalized!();
+  bootstrapFinalized();
   return pyodide;
 };

@@ -160,11 +160,8 @@ export class Socket {
   private _socket: import("node:net").Socket | import("node:tls").TLSSocket;
   private allowHalfOpen: boolean;
   private secureTransport: SocketOptions["secureTransport"];
-  private openedIsResolved: boolean;
-  private openedResolve!: (info: SocketInfo) => void;
-  private openedReject!: (reason?: unknown) => void;
-  private closedResolve!: () => void;
-  private closedReject!: (reason?: unknown) => void;
+  private openedResolvers = Promise.withResolvers<SocketInfo>();
+  private closedResolvers = Promise.withResolvers<void>();
   private startTlsCalled = false;
 
   constructor(
@@ -178,26 +175,8 @@ export class Socket {
     this.secureTransport = options?.secureTransport ?? "off";
     this.allowHalfOpen = options?.allowHalfOpen ?? true;
 
-    this.openedIsResolved = false;
-    this.opened = new Promise((resolve, reject) => {
-      this.openedResolve = (info): void => {
-        this.openedIsResolved = true;
-        resolve(info);
-      };
-      this.openedReject = (...args): void => {
-        this.openedIsResolved = true;
-        reject(...args);
-      };
-    });
-
-    this.closed = new Promise((resolve, reject) => {
-      this.closedResolve = (...args): void => {
-        resolve(...args);
-      };
-      this.closedReject = (...args): void => {
-        reject(...args);
-      };
-    });
+    this.opened = this.openedResolvers.promise;
+    this.closed = this.closedResolvers.promise;
 
     if (isSocketAddress(addressOrSocket)) {
       const connectOptions: import("node:net").NetConnectOpts = {
@@ -216,14 +195,14 @@ export class Socket {
 
     if (this._socket instanceof tls.TLSSocket) {
       this._socket.on("secureConnect", () => {
-        this.openedResolve({
+        this.openedResolvers.resolve({
           remoteAddress: this._socket.remoteAddress,
           localAddress: this._socket.localAddress,
         });
       });
     } else {
       this._socket.on("connect", () => {
-        this.openedResolve({
+        this.openedResolvers.resolve({
           remoteAddress: this._socket.remoteAddress,
           localAddress: this._socket.localAddress,
         });
@@ -232,7 +211,7 @@ export class Socket {
 
     this._socket.on("close", (hadError: boolean) => {
       if (!hadError) {
-        this.closedResolve();
+        this.closedResolvers.resolve();
       }
     });
 
@@ -240,10 +219,9 @@ export class Socket {
       const socketError = new SocketError(
         err instanceof Error ? err.message : (err as unknown as string),
       );
-      if (!this.openedIsResolved) {
-        this.openedReject(socketError);
-      }
-      this.closedReject(socketError);
+      // If `opened` has already settled, this is a no-op.
+      this.openedResolvers.reject(socketError);
+      this.closedResolvers.reject(socketError);
     });
 
     const { readable, writable } = duplexToWeb(
@@ -255,7 +233,7 @@ export class Socket {
 
   close(): Promise<void> {
     this._socket.end(() => {
-      this.closedResolve();
+      this.closedResolvers.resolve();
     });
     return this.closed;
   }
