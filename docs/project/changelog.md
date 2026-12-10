@@ -24,9 +24,8 @@ myst:
   {pr}`6465`
 
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
-  119, Safari 17.4, and Node.js 22. Pyodide now uses `AbortSignal.any` and
-  `Promise.withResolvers` directly and no longer ships a polyfill for
-  `AbortSignal.any`.
+  119, Safari 17.4, and Node.js 22.
+  {pr}`6637`
 
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the
