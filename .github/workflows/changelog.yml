@@ -23,5 +23,5 @@ jobs:
           # HEAD is the merge commit of the PR, and HEAD^1 is the base branch.
           fetch-depth: 2
           persist-credentials: false
-      - name: Check that new entries have a {pr} or {issue} reference
+      - name: Check that new entries have a {pr} reference
         run: python3 tools/check_changelog.py HEAD^1

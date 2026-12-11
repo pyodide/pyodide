@@ -31,7 +31,7 @@ def test_new_entries():
 - {{ Fix }} Has a PR reference.
   {pr}`1`
 
-- {{ Fix }} Has an issue reference in the middle {issue}`2` of the text.
+- {{ Fix }} Has a PR reference in the middle {pr}`2` of the text.
 
 - {{ Enhancement }} The reference is in a sub-item.
   - Sub item {pr}`3`
@@ -42,6 +42,20 @@ def test_new_entries():
     )
     assert find_missing_references(BASE, text) == [
         "- {{ Fix }} Missing a reference, spanning multiple lines."
+    ]
+
+
+def test_issue_reference_not_accepted():
+    text = add_entries(
+        BASE,
+        """\
+- {{ Fix }} Has only an issue reference {issue}`2`.
+
+- {{ Fix }} Has both {issue}`3` and {pr}`4`.
+""",
+    )
+    assert find_missing_references(BASE, text) == [
+        "- {{ Fix }} Has only an issue reference {issue}`2`."
     ]
 
 
