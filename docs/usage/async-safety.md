@@ -49,6 +49,7 @@ The following functions suspend Python execution:
 - {py:func}`time.sleep`
 - {py:meth}`loop.run_until_complete() <asyncio.loop.run_until_complete>`
 - {py:func}`asyncio.run`
+- {py:meth}`asyncio.Runner.run`
 - Blocking socket and TLS operations with {ref}`Node.js sockets <node-socket>`
 - Any other function that calls one of these functions
 

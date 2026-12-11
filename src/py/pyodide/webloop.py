@@ -9,7 +9,14 @@ import traceback
 import warnings
 import weakref
 from asyncio import Future, Task, sleep
-from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Iterator,
+)
+from contextlib import contextmanager
 from functools import wraps
 from typing import Any, TypeVar, overload
 
@@ -1098,7 +1105,33 @@ class WebLoopPolicy(asyncio.DefaultEventLoopPolicy):  # type: ignore[name-define
         self._default_loop = loop
 
 
+@contextmanager
+def _hide_running_webloop() -> Iterator[None]:
+    """Pretend that no event loop is running while the body executes.
+
+    A WebLoop is always registered as the running loop, so asyncio's entry
+    points that refuse to start inside a running loop (``asyncio.run()`` and
+    ``asyncio.Runner``) would never work. When ``run_until_complete()`` can
+    block via stack switching, starting a nested loop is fine, so we take the
+    WebLoop off for the duration of the call and put it back afterwards.
+    """
+    from pyodide_js._api import config
+
+    loop = asyncio.events._get_running_loop()
+    if not (config.enableRunUntilComplete and isinstance(loop, WebLoop)):
+        yield
+        return
+    asyncio.events._set_running_loop(None)
+    try:
+        yield
+    finally:
+        asyncio.events._set_running_loop(loop)
+
+
 _orig_run = asyncio.run
+_orig_runner_run = asyncio.Runner.run
+_orig_runner_close = asyncio.Runner.close
+_orig_sleep = time.sleep
 
 
 @wraps(_orig_run)
@@ -1109,10 +1142,23 @@ def _run(main, *, debug=None, loop_factory=None):
         loop = asyncio.events._get_running_loop()
         if isinstance(loop, WebLoop):
             return loop.run_until_complete(main)
-    return _orig_run(main, debug=debug, loop_factory=loop_factory)
+    with _hide_running_webloop():
+        return _orig_run(main, debug=debug, loop_factory=loop_factory)
 
 
-_orig_sleep = time.sleep
+@wraps(_orig_runner_run)
+def _runner_run(self, coro, *, context=None):
+    with _hide_running_webloop():
+        return _orig_runner_run(self, coro, context=context)
+
+
+@wraps(_orig_runner_close)
+def _runner_close(self):
+    # close() drives the runner's loop to cancel leftover tasks. While doing
+    # so, asyncio.gather() picks up the running loop, which must not be the
+    # outer WebLoop.
+    with _hide_running_webloop():
+        return _orig_runner_close(self)
 
 
 @wraps(_orig_sleep)
@@ -1128,6 +1174,8 @@ def _initialize_event_loop():
         return
 
     asyncio.run = _run
+    asyncio.Runner.run = _runner_run  # type: ignore[method-assign]
+    asyncio.Runner.close = _runner_close  # type: ignore[method-assign]
     time.sleep = _sleep
     policy = WebLoopPolicy()
     asyncio.set_event_loop_policy(policy)
