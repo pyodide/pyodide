@@ -71,6 +71,7 @@ These are general guidelines for working in this workspace.
 - Follow the development workflow outlined in `docs/development/contributing.md`.
 - Adhere to the Code of Conduct.
 - Use `prek` (faster alternative to `pre-commit`) to ensure code style consistency.
+- Add changelog entry for user-facing changes.
 
 ## Core C Code Development
 
