@@ -4,9 +4,9 @@
  */
 
 import { build } from "esbuild";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
-const __dirname = dirname(new URL(import.meta.url).pathname);
+const __dirname = import.meta.dirname;
 
 const outfile = join(__dirname, "stack_switching.out.js");
 const globalName = "StackSwitching";
