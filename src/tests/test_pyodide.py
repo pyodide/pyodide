@@ -1930,7 +1930,9 @@ def test_relative_index_url(selenium, tmp_path):
     tmp_dir = Path(tmp_path)
     subprocess.run(["node", "-v"], encoding="utf8", check=True)
 
+    # pyodide.js imports pyodide.mjs from the directory it is in.
     shutil.copy(PYODIDE_ROOT / "dist/pyodide.js", tmp_dir / "pyodide.js")
+    shutil.copy(PYODIDE_ROOT / "dist/pyodide.mjs", tmp_dir / "pyodide.mjs")
 
     result = subprocess.run(
         [

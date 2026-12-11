@@ -83,6 +83,10 @@ export const config = ({
 }) => ({
   entryPoints: [join(__dirname, input + ".ts")],
   outfile: dest(output),
+  external: [
+    // pyodide.js imports pyodide.mjs at runtime, see pyodide.umd.ts
+    "./pyodide.mjs",
+  ],
   define: { ...DEFINES, ...Object.fromEntries(toDefines(extraDefines ?? {})) },
   minify: !DEBUG,
   keepNames: true,

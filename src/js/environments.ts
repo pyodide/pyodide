@@ -2,8 +2,6 @@
  * @hidden
  */
 export interface RuntimeEnv extends BaseRuntimeEnv {
-  IN_NODE_COMMONJS: boolean;
-  IN_NODE_ESM: boolean;
   IN_BROWSER: boolean;
   IN_BROWSER_MAIN_THREAD: boolean;
   IN_BROWSER_WEB_WORKER: boolean;
@@ -62,14 +60,6 @@ export function getGlobalRuntimeEnv(): RuntimeEnv {
 export const RUNTIME_ENV: RuntimeEnv = getGlobalRuntimeEnv();
 
 function calculateDerivedFlags(base: BaseRuntimeEnv): RuntimeEnv {
-  const IN_NODE_COMMONJS =
-    base.IN_NODE &&
-    typeof module !== "undefined" &&
-    module.exports &&
-    typeof require === "function" &&
-    typeof __dirname === "string";
-
-  const IN_NODE_ESM = base.IN_NODE && !IN_NODE_COMMONJS;
   const IN_BROWSER = !base.IN_NODE && !base.IN_DENO && !base.IN_BUN;
   const IN_BROWSER_MAIN_THREAD =
     IN_BROWSER &&
@@ -93,8 +83,6 @@ function calculateDerivedFlags(base: BaseRuntimeEnv): RuntimeEnv {
     IN_BROWSER,
     IN_BROWSER_MAIN_THREAD,
     IN_BROWSER_WEB_WORKER,
-    IN_NODE_COMMONJS,
-    IN_NODE_ESM,
   };
 
   // One of the following must be true, otherwise we are in an unknown environment that we do not support.

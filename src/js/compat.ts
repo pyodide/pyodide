@@ -1,4 +1,3 @@
-import ErrorStackParser from "./vendor/stackframe/error-stack-parser";
 import { RUNTIME_ENV } from "./environments";
 import { Lockfile } from "./types";
 let nodeUrlMod: typeof import("node:url");
@@ -18,13 +17,6 @@ declare var globalThis: {
   location?: URL;
 };
 
-/**
- * Get the path separator. If we are on Linux or in the browser, it's /.
- * In Windows, it's \.
- * @private
- */
-export let pathSep: string = "/";
-
 if (RUNTIME_ENV.IN_NODE) {
   // process.getBuiltinModule() lets us load the node modules we need
   // synchronously, whether we are an ES module or a CommonJS module.
@@ -32,7 +24,6 @@ if (RUNTIME_ENV.IN_NODE) {
   nodePath = process.getBuiltinModule("node:path");
   nodeFSMod = process.getBuiltinModule("node:fs");
   nodeFsPromisesMod = process.getBuiltinModule("node:fs/promises");
-  pathSep = nodePath.sep;
 }
 
 export function isAbsolute(path: string): boolean {
@@ -232,40 +223,21 @@ export async function loadLockFile(lockFileURL: string): Promise<Lockfile> {
   }
 }
 
-/**
- * Calculate the directory name of the current module.
- * This is used to guess the indexURL when it is not provided.
- */
-export async function calculateDirname(): Promise<string> {
-  if (RUNTIME_ENV.IN_NODE_COMMONJS) {
-    return __dirname;
-  }
-
-  let err: Error;
+export function calculateDefaultIndexURL(): string {
+  let dirUrl: string;
   try {
-    throw new Error();
+    dirUrl = new URL(".", import.meta.url).href;
   } catch (e) {
-    err = e as Error;
-  }
-  let fileName = ErrorStackParser.parse(err)[0].fileName!;
-
-  if (RUNTIME_ENV.IN_NODE && !fileName.startsWith("file://")) {
-    fileName = `file://${fileName}`; // Error stack filenames are not starting with `file://` in `Bun`
-  }
-
-  if (RUNTIME_ENV.IN_NODE_ESM) {
-    // FIXME: We would like to use import.meta.url here,
-    // but mocha seems to mess with compiling typescript files to ES6.
-    return nodeUrlMod.fileURLToPath(nodePath.dirname(fileName));
-  }
-
-  const indexOfLastSlash = fileName.lastIndexOf(pathSep);
-  if (indexOfLastSlash === -1) {
+    // A bundler removed import.meta.url
     throw new Error(
       "Could not extract indexURL path from pyodide module location. Please pass the indexURL explicitly to loadPyodide.",
     );
   }
-  return fileName.slice(0, indexOfLastSlash);
+  if (RUNTIME_ENV.IN_NODE && dirUrl.startsWith("file:")) {
+    // In Node, the indexURL is a file system path.
+    return nodeUrlMod.fileURLToPath(dirUrl);
+  }
+  return dirUrl;
 }
 
 /**
