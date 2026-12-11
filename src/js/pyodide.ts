@@ -2,7 +2,7 @@
  * The main bootstrap code for loading pyodide.
  */
 import {
-  calculateDirname,
+  calculateDefaultIndexURL,
   loadScript,
   resolvePath,
   loadLockFile,
@@ -265,7 +265,7 @@ async function initializeConfiguration(
     throw new Error("Can't pass both lockFileContents and lockFileURL");
   }
 
-  let indexURL = options.indexURL || (await calculateDirname());
+  let indexURL = options.indexURL || calculateDefaultIndexURL();
   indexURL = withTrailingSlash(resolvePath(indexURL)); // A relative indexURL causes havoc.
 
   options.packageBaseUrl = withTrailingSlash(options.packageBaseUrl);
