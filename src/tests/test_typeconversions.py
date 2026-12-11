@@ -1989,6 +1989,29 @@ def test_buffer_big_endian_64bit(selenium):
     assert list(res) == doubles
 
 
+@pytest.mark.requires_dynamic_linking
+@run_in_pyodide
+def test_buffer_null_strides(selenium):
+    """ctypes leaves the strides of its buffers NULL even when they are
+    requested. Such a buffer is C contiguous.
+    """
+    import ctypes
+
+    from pyodide.ffi import to_js
+
+    res = to_js((ctypes.c_int32 * 4)(1, 2, 3, 4))
+    assert res.constructor.name == "Int32Array"
+    assert list(res) == [1, 2, 3, 4]
+
+    res = to_js(((ctypes.c_int16 * 3) * 2)((1, 2, 3), (4, 5, 6)))  # type: ignore[misc]
+    assert [row.constructor.name for row in res] == ["Int16Array"] * 2
+    assert [list(row) for row in res] == [[1, 2, 3], [4, 5, 6]]
+
+    res = to_js((ctypes.c_double * 0)())
+    assert res.constructor.name == "Float64Array"
+    assert list(res) == []
+
+
 def test_dict_converter_cache1(selenium):
     selenium.run_js(
         """
