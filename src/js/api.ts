@@ -476,6 +476,9 @@ export class PyodideAPI_ {
       throw e;
     }
     try {
+      if (py_result === 0) {
+        _pythonexc2js();
+      }
       if (_JsProxy_Check(py_result)) {
         // Oops, just created a JsProxy. Return the original object.
         return obj;
@@ -547,7 +550,7 @@ export class PyodideAPI_ {
         `Expected argument 'buffer' to be an ArrayBuffer or an ArrayBuffer view`,
       );
     }
-    API.typedArrayAsUint8Array(buffer);
+    buffer = API.typedArrayAsUint8Array(buffer);
 
     let extract_dir = options.extractDir;
     API.package_loader.unpack_buffer.callKwargs({
