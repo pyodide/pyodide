@@ -30,29 +30,6 @@ describe("logStdout and logStderr", () => {
     assert.equal(logSpy.mock.calls[0].arguments[0], "stdout");
     assert.equal(errorSpy.mock.calls[0].arguments[0], "stderr");
   });
-
-  it("Should be overwritten when setCallbacks is called", (t) => {
-    const mockApi = genMockAPI();
-    const mockMod = genMockModule();
-
-    const pm = new PackageManager(mockApi, mockMod);
-
-    const stdoutLogger = t.mock.method(pm, "stdout");
-    const stderrLogger = t.mock.method(pm, "stderr");
-
-    pm.setCallbacks(
-      stdoutLogger,
-      stderrLogger,
-    )(() => {
-      pm.logStdout("stdout");
-      pm.logStderr("stderr");
-    })();
-
-    assert.equal(stdoutLogger.mock.callCount(), 1);
-    assert.equal(stderrLogger.mock.callCount(), 1);
-    assert.equal(stdoutLogger.mock.calls[0].arguments[0], "stdout");
-    assert.equal(stderrLogger.mock.calls[0].arguments[0], "stderr");
-  });
 });
 
 describe("toStringArray", () => {
@@ -231,5 +208,102 @@ describe("loadPackage", () => {
       () => pm.loadPackage(["jsonpointer==3.0.0"]),
       /micropip\.install\(\) handles requirement specifiers/,
     );
+  });
+
+  it("Should isolate messageCallback and errorCallback across concurrent calls", async (t) => {
+    const mockApi = genMockAPI();
+    const makePkg = (name: string) => ({
+      name,
+      version: "1.0.0",
+      file_name: `${name}-1.0.0-py3-none-any.whl`,
+      install_dir: "site" as const,
+      sha256: "",
+      package_type: "package" as const,
+      imports: [name],
+      depends: [],
+    });
+    mockApi.lockfile_packages = {
+      pkga: makePkg("pkgA"),
+      pkgb: makePkg("pkgB"),
+      pkgc: makePkg("pkgC"),
+      faila: makePkg("failA"),
+      failb: makePkg("failB"),
+      failc: makePkg("failC"),
+    };
+    mockApi.bootstrapFinalizedPromise = Promise.resolve();
+    mockApi.importlib = { invalidate_caches: () => {} };
+
+    const pm = new PackageManager(mockApi, genMockModule());
+    const defaultLogs: string[] = [];
+    const defaultErrors: string[] = [];
+    t.mock.method(pm, "logStdout", (msg: string) => defaultLogs.push(msg));
+    t.mock.method(pm, "logStderr", (msg: string) => defaultErrors.push(msg));
+    t.mock.method(
+      pm as any,
+      "downloadAndInstall",
+      async (
+        pkg: any,
+        _toLoad: any,
+        loaded: Set<any>,
+        failed: Map<string, Error>,
+      ) => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        if (pkg.name.startsWith("fail")) {
+          failed.set(pkg.name, new Error(`boom ${pkg.name}`));
+          return;
+        }
+        loaded.add(pkg.packageData);
+        pm.loadedPackages[pkg.name] = pkg.channel;
+      },
+    );
+
+    const logs1: string[] = [];
+    const logs2: string[] = [];
+    await Promise.all([
+      pm.loadPackage("pkgA", { messageCallback: (m) => logs1.push(m) }),
+      pm.loadPackage("pkgB", { messageCallback: (m) => logs2.push(m) }),
+    ]);
+
+    assert.deepEqual(logs1, ["Loading pkgA", "Loaded pkgA"]);
+    assert.deepEqual(logs2, ["Loading pkgB", "Loaded pkgB"]);
+    assert.deepEqual(defaultLogs, []);
+
+    await pm.loadPackage("pkgC");
+    assert.deepEqual(logs1, ["Loading pkgA", "Loaded pkgA"]);
+    assert.deepEqual(logs2, ["Loading pkgB", "Loaded pkgB"]);
+    assert.deepEqual(defaultLogs, ["Loading pkgC", "Loaded pkgC"]);
+
+    const errs1: string[] = [];
+    const errs2: string[] = [];
+    await Promise.allSettled([
+      pm.loadPackage("failA", {
+        messageCallback: () => {},
+        errorCallback: (m) => errs1.push(m),
+      }),
+      pm.loadPackage("failB", {
+        messageCallback: () => {},
+        errorCallback: (m) => errs2.push(m),
+      }),
+    ]);
+
+    assert.deepEqual(errs1, [
+      "The following error occurred while loading failA:",
+      "boom failA",
+    ]);
+    assert.deepEqual(errs2, [
+      "The following error occurred while loading failB:",
+      "boom failB",
+    ]);
+    assert.deepEqual(defaultErrors, []);
+
+    await assert.rejects(() =>
+      pm.loadPackage("failC", { messageCallback: () => {} }),
+    );
+    assert.equal(errs1.length, 2);
+    assert.equal(errs2.length, 2);
+    assert.deepEqual(defaultErrors, [
+      "The following error occurred while loading failC:",
+      "boom failC",
+    ]);
   });
 });

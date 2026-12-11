@@ -1204,6 +1204,36 @@ def test_load_package_stream_and_callback(selenium_standalone_refresh, httpserve
 
 
 @pytest.mark.skip_refcount_check
+def test_load_package_concurrent_callbacks(selenium_standalone_refresh):
+    selenium = selenium_standalone_refresh
+    selenium.run_js(
+        """
+        const cb1 = [];
+        const cb2 = [];
+        await Promise.all([
+            pyodide.loadPackage("micropip", { messageCallback: (m) => cb1.push(m) }),
+            pyodide.loadPackage("iniconfig", { messageCallback: (m) => cb2.push(m) }),
+        ]);
+
+        assert(() => cb1.length > 0);
+        assert(() => cb2.length > 0);
+        assert(() => cb1.some((m) => m.includes("Loading micropip")));
+        assert(() => cb1.some((m) => m.includes("Loaded micropip")));
+        assert(() => !cb1.some((m) => m.includes("iniconfig")));
+        assert(() => cb2.some((m) => m.includes("Loading iniconfig")));
+        assert(() => cb2.some((m) => m.includes("Loaded iniconfig")));
+        assert(() => !cb2.some((m) => m.includes("micropip")));
+
+        const count1 = cb1.length;
+        const count2 = cb2.length;
+        await pyodide.loadPackage("pluggy");
+        assert(() => cb1.length === count1);
+        assert(() => cb2.length === count2);
+        """
+    )
+
+
+@pytest.mark.skip_refcount_check
 def test_micropip_list_pyodide_package(selenium_standalone_refresh):
     selenium = selenium_standalone_refresh
     selenium.load_package("micropip")

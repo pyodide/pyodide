@@ -27,7 +27,11 @@ import {
   isAbsolute,
 } from "./compat";
 import { Installer } from "./installer";
-import { createContextWrapper } from "./common/contextManager";
+
+type PackageLogger = {
+  logStdout: (message: string) => void;
+  logStderr: (message: string) => void;
+};
 
 /**
  * Initialize the packages index. This is called as early as possible in
@@ -232,28 +236,14 @@ export class PackageManager {
       checkIntegrity: true,
     },
   ): Promise<PackageData[]> {
-    const wrappedLoadPackage = this.setCallbacks(
-      options.messageCallback,
-      options.errorCallback,
-    )(this.loadPackageInner.bind(this));
-
-    return wrappedLoadPackage(names, options);
-  }
-
-  public async loadPackageInner(
-    names: string | PyProxy | string[],
-    options: {
-      messageCallback?: (message: string) => void;
-      errorCallback?: (message: string) => void;
-      checkIntegrity?: boolean;
-    } = {
-      checkIntegrity: true,
-    },
-  ): Promise<Array<PackageData>> {
+    const logger: PackageLogger = {
+      logStdout: options.messageCallback ?? this.logStdout.bind(this),
+      logStderr: options.errorCallback ?? this.logStderr.bind(this),
+    };
     const loadedPackageData = new Set<LockfilePackage>();
     const pkgNames = toStringArray(names);
 
-    const toLoad = this.recursiveDependencies(pkgNames);
+    const toLoad = this.recursiveDependencies(pkgNames, logger);
 
     for (const [_, { name, normalizedName, channel }] of toLoad) {
       const loadedChannel = this.getLoadedPackageChannel(name);
@@ -263,9 +253,9 @@ export class PackageManager {
       // If uri is from the default channel, we assume it was added as a
       // dependency, which was previously overridden.
       if (loadedChannel === channel || channel === this.defaultChannel) {
-        this.logStdout(`${name} already loaded from ${loadedChannel}`);
+        logger.logStdout(`${name} already loaded from ${loadedChannel}`);
       } else {
-        this.logStderr(
+        logger.logStderr(
           `URI mismatch, attempting to load package ${name} from ${channel} ` +
             `while it is already loaded from ${loadedChannel}. To override a dependency, ` +
             `load the custom package first.`,
@@ -274,7 +264,7 @@ export class PackageManager {
     }
 
     if (toLoad.size === 0) {
-      this.logStdout("No new packages to load");
+      logger.logStdout("No new packages to load");
       return [];
     }
 
@@ -284,7 +274,7 @@ export class PackageManager {
     const failed = new Map<string, Error>();
     const releaseLock = await this._lock();
     try {
-      this.logStdout(`Loading ${packageNames}`);
+      logger.logStdout(`Loading ${packageNames}`);
       for (const [_, pkg] of toLoad) {
         if (this.getLoadedPackageChannel(pkg.name)) {
           // Handle the race condition where the package was loaded between when
@@ -298,6 +288,7 @@ export class PackageManager {
           toLoad,
           loadedPackageData,
           failed,
+          logger,
           options.checkIntegrity,
         );
       }
@@ -310,7 +301,7 @@ export class PackageManager {
         const successNames = Array.from(loadedPackageData, (pkg) => pkg.name)
           .sort()
           .join(", ");
-        this.logStdout(`Loaded ${successNames}`);
+        logger.logStdout(`Loaded ${successNames}`);
       }
 
       // We have to invalidate Python's import caches, or it won't
@@ -324,10 +315,12 @@ export class PackageManager {
         const failedNames = Array.from(failed.keys()).sort().join(", ");
         const errors = Array.from(failed.values());
         const errorMessages = errors.map((error) => error.message).join("; ");
-        this.logStdout(`Failed to load ${failedNames}`);
+        logger.logStdout(`Failed to load ${failedNames}`);
         for (const [name, err] of failed) {
-          this.logStderr(`The following error occurred while loading ${name}:`);
-          this.logStderr(err.message);
+          logger.logStderr(
+            `The following error occurred while loading ${name}:`,
+          );
+          logger.logStderr(err.message);
         }
         throw new AggregateError(
           errors,
@@ -397,6 +390,7 @@ export class PackageManager {
    */
   private recursiveDependencies(
     names: string[],
+    logger: PackageLogger,
   ): Map<string, PackageLoadMetadata> {
     const toLoad: Map<string, PackageLoadMetadata> = new Map();
     for (let name of names) {
@@ -410,7 +404,7 @@ export class PackageManager {
       const channel = name;
 
       if (toLoad.has(pkgname) && toLoad.get(pkgname)!.channel !== channel) {
-        this.logStderr(
+        logger.logStderr(
           `Loading same package ${pkgname} from ${channel} and ${toLoad.get(pkgname)!.channel}`,
         );
         continue;
@@ -451,6 +445,7 @@ export class PackageManager {
    */
   private async downloadPackage(
     pkg: PackageLoadMetadata,
+    logger: PackageLogger,
     checkIntegrity: boolean = true,
   ): Promise<Uint8Array> {
     await ensureDirNode(this.installBaseUrl);
@@ -492,13 +487,13 @@ export class PackageManager {
         throw e;
       }
     }
-    this.logStdout(
+    logger.logStdout(
       `Didn't find package ${fileName} locally, attempting to load from ${this.cdnURL}`,
     );
     // If we are RUNTIME_ENV.IN_NODE, download the package from the cdn, then stash it into
     // the node_modules directory for future use.
     let binary = await loadBinaryFile(this.cdnURL + fileName);
-    this.logStdout(
+    logger.logStdout(
       `Package ${fileName} loaded from ${this.cdnURL}, caching the wheel in node_modules for future use.`,
     );
     await nodeFsPromisesMod.writeFile(uri, binary);
@@ -564,6 +559,7 @@ export class PackageManager {
     toLoad: Map<string, PackageLoadMetadata>,
     loaded: Set<LockfilePackage>,
     failed: Map<string, Error>,
+    logger: PackageLogger,
     checkIntegrity: boolean = true,
   ) {
     if (loadedPackages[pkg.name] !== undefined) {
@@ -571,7 +567,7 @@ export class PackageManager {
     }
 
     try {
-      const buffer = await this.downloadPackage(pkg, checkIntegrity);
+      const buffer = await this.downloadPackage(pkg, logger, checkIntegrity);
       const installPromiseDependencies = pkg.depends.map((dependency) => {
         return toLoad.has(dependency)
           ? toLoad.get(dependency)!.done
@@ -590,7 +586,7 @@ export class PackageManager {
     } catch (err: any) {
       failed.set(pkg.name, err);
       // Collect the error so the other installation attempts can settle.
-      // loadPackageInner() rejects with all collected errors afterward.
+      // loadPackage() rejects with all collected errors afterward.
     } finally {
       // This signals completion even after failure; it does not assert success.
       pkg.done.resolve();
@@ -627,25 +623,6 @@ export class PackageManager {
     }
 
     return channel;
-  }
-
-  public setCallbacks(
-    stdout?: (message: string) => void,
-    stderr?: (message: string) => void,
-  ) {
-    const originalStdout = this.stdout;
-    const originalStderr = this.stderr;
-
-    return createContextWrapper(
-      () => {
-        this.stdout = stdout || originalStdout;
-        this.stderr = stderr || originalStderr;
-      },
-      () => {
-        this.stdout = originalStdout;
-        this.stderr = originalStderr;
-      },
-    );
   }
 
   public logStdout(message: string) {
