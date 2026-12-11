@@ -2651,16 +2651,11 @@ export class PyAwaitableMethods {
       // Destroyed and promise wasn't resolved. Raise error!
       _getAttrs(this);
     }
-    let resolveHandle: (v: any) => void;
-    let rejectHandle: (e: any) => void;
-    let promise = new Promise((resolve, reject) => {
-      resolveHandle = resolve;
-      rejectHandle = reject;
-    });
+    const { promise, resolve, reject } = Promise.withResolvers<any>();
     let err;
     try {
       Py_ENTER();
-      err = __pyproxy_ensure_future(ptr, resolveHandle!, rejectHandle!);
+      err = __pyproxy_ensure_future(ptr, resolve, reject);
       Py_EXIT();
     } catch (e) {
       API.fatal_error(e);

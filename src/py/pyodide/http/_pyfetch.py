@@ -21,7 +21,6 @@ if IN_PYODIDE or TYPE_CHECKING:
     try:
         from js import AbortController, AbortSignal, Object, Request
         from js import fetch as _jsfetch
-        from pyodide_js._api import abortSignalAny
     except ImportError:
         pass
 else:
@@ -375,7 +374,7 @@ async def pyfetch(
 
     controller = AbortController.new()
     if signal:
-        signal = abortSignalAny(to_js([signal, controller.signal]))
+        signal = AbortSignal.any(to_js([signal, controller.signal]))
     else:
         signal = controller.signal
     kwargs["signal"] = signal

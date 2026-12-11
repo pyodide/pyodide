@@ -48,14 +48,13 @@ and we recommend using the latest browsers whenever possible
 to take full advantage of Pyodide and its webassembly features.
 If you are using an older browser, some features may not work properly.
 
-Currently, Pyodide is being tested against the following browser versions,
-so we recommend using a browser version at least equal to or higher than these.
+Pyodide requires at least the following browser versions:
 
-| Browser | Version | Release date  |
-| ------- | ------- | ------------- |
-| Firefox | 112     | 11 April 2023 |
-| Chrome  | 112     | 29 March 2023 |
-| Safari  | 16.4    | 27 March 2023 |
+| Browser | Version | Release date    |
+| ------- | ------- | --------------- |
+| Firefox | 124     | 19 March 2024   |
+| Chrome  | 119     | 31 October 2023 |
+| Safari  | 17.4    | 5 March 2024    |
 
 ## Web Workers
 
@@ -73,7 +72,7 @@ comparison of the two](https://web.dev/workers-overview/).
 ## Node.js
 
 ```{warning}
-Starting with Pyodide 0.25.0, Node.js < 18 is no longer officially supported.
+Starting with Pyodide 314.1.0, Node.js < 22 is no longer officially supported.
 Older versions of Node.js might still work, but they are not tested or guaranteed to work.
 ```
 

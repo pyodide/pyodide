@@ -4,7 +4,7 @@ channels:
 dependencies:
   - python=3.14
   - pip
-  - nodejs>=18,<22.5 # Node.js 22.5 has some issues with installing packages https://github.com/nodejs/node/issues/53902
+  - nodejs>=22,!=22.5.0 # Node.js 22.5.0 has some issues with installing packages https://github.com/nodejs/node/issues/53902
   - ccache
   - f2c
   - swig
