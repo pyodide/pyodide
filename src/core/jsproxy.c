@@ -3047,7 +3047,7 @@ JsObjMap_length(PyObject* self)
 
 // A helper method for JsObjMap_subscript.
 EM_JS_VAL(JsVal, JsObjMap_subscript_js, (JsVal obj, JsVal key), {
-  if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+  if (!Object.hasOwn(obj, key)) {
     return Module.error;
   }
   return obj[key];
@@ -3087,7 +3087,7 @@ JsObjMap_ass_subscript_js,
 (JsVal obj, JsVal key, JsVal value),
 {
   if(value === Module.error) {
-    if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+    if (!Object.hasOwn(obj, key)) {
       return -1;
     }
     delete obj[key];
@@ -3130,7 +3130,7 @@ JsObjMap_ass_subscript(PyObject* self, PyObject* pykey, PyObject* pyvalue)
 }
 
 EM_JS_NUM(int, JsObjMap_contains_js, (JsVal obj, JsVal key), {
-  return Object.prototype.hasOwnProperty.call(obj, key);
+  return Object.hasOwn(obj, key);
 });
 
 static int
