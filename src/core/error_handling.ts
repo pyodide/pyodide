@@ -71,22 +71,34 @@ Tests.convertCppException = convertCppException;
 
 let fatal_error_occurred = false;
 
+function reportRecursiveError(during: string, err2: any) {
+  console.error(`Another error occurred while handling the ${during}:`);
+  console.error(err2);
+}
+
 /**
  * Make the public API throw when it is used. pyodide._module stays accessible.
+ *
+ * A key that can't be redefined is reported with onError and skipped, so the
+ * rest of the API is still disabled.
  */
-function disablePublicApi(reason: string) {
+function disablePublicApi(reason: string, onError: (err2: any) => void) {
   let msg = `Pyodide already ${reason} and can no longer be used.`;
   for (let key of Reflect.ownKeys(API.public_api)) {
     if ((typeof key === "string" && key.startsWith("_")) || key === "version") {
       continue;
     }
-    Object.defineProperty(API.public_api, key, {
-      enumerable: true,
-      configurable: true,
-      get: () => {
-        throw new Error(msg);
-      },
-    });
+    try {
+      Object.defineProperty(API.public_api, key, {
+        enumerable: true,
+        configurable: true,
+        get: () => {
+          throw new Error(msg);
+        },
+      });
+    } catch (err2) {
+      onError(err2);
+    }
   }
 }
 
@@ -95,16 +107,16 @@ function disablePublicApi(reason: string) {
  * not an error, but the interpreter can't be used afterwards.
  */
 function handleExit(e: any): never {
+  const onError = (err2: any) => reportRecursiveError("exit", err2);
+  disablePublicApi("exited", onError);
   try {
-    disablePublicApi("exited");
     // on_fatal used to be called for exits too, so fall back to it.
     const hook = API.on_exit ?? API.on_fatal;
     if (hook) {
       hook(e);
     }
   } catch (err2) {
-    console.error("Another error occurred while handling the exit:");
-    console.error(err2);
+    onError(err2);
   }
   throw e;
 }
@@ -161,15 +173,22 @@ API.fatal_error = function (e: any): never {
   } else {
     console.error(e);
   }
+  // Each step below gets its own try block: if one fails (e.g., dumping the
+  // traceback traps because memory is corrupted), the later steps must still
+  // run. In particular, embedders rely on on_fatal being called.
+  const onError = (err2: any) => reportRecursiveError("fatal error", err2);
   try {
     _dump_traceback();
-    disablePublicApi("fatally failed");
+  } catch (err2) {
+    onError(err2);
+  }
+  disablePublicApi("fatally failed", onError);
+  try {
     if (API.on_fatal) {
       API.on_fatal(e);
     }
   } catch (err2) {
-    console.error("Another error occurred while handling the fatal error:");
-    console.error(err2);
+    onError(err2);
   }
   throw e;
 };
