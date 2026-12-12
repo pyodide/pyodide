@@ -309,3 +309,53 @@ def test_snapshot_pyfetch(selenium_standalone_noload):
         const py2 = await loadPyodide({_loadSnapshot: snapshot});
         """
     )
+
+
+def test_snapshot_globals_proxy_null_and_prototype(selenium_standalone_noload):
+    selenium = selenium_standalone_noload
+    selenium.run_js(
+        """
+        globalThis.nullProp = null;
+        globalThis.nullProtoObj = Object.create(null);
+        globalThis.frozenObj = Object.freeze({ a: 1 });
+        globalThis.myObj = Object.create({ hello: "world" });
+        try {
+            const py1 = await loadPyodide({
+                _makeSnapshot: true,
+                jsglobals: globalThis,
+            });
+            py1.runPython(`
+                import js
+                from pyodide.ffi import jsnull
+                assert js.nullProp is jsnull
+                assert js.Object.getPrototypeOf(js.nullProtoObj) is jsnull
+                assert js.Object.getPrototypeOf(js.Object.prototype) is jsnull
+            `);
+            assert(
+                () =>
+                    py1.runPython(
+                        "import js; js.Object.getPrototypeOf(js.frozenObj)"
+                    ) === Object.prototype
+            );
+            py1.runPython(`
+                proto = js.Object.getPrototypeOf(js.myObj)
+            `);
+            const snapshot = py1.makeMemorySnapshot();
+            const py2 = await loadPyodide({
+                _loadSnapshot: snapshot,
+                jsglobals: globalThis,
+            });
+            assert(() => py2.runPython("proto.hello") === "world");
+            assert(
+                () =>
+                    py2.globals.get("proto") ===
+                    Object.getPrototypeOf(globalThis.myObj)
+            );
+        } finally {
+            delete globalThis.nullProp;
+            delete globalThis.nullProtoObj;
+            delete globalThis.frozenObj;
+            delete globalThis.myObj;
+        }
+        """
+    )
