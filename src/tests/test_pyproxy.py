@@ -312,6 +312,65 @@ def test_pyproxy_iter_leak(selenium):
     Map.new([(1, 2), (3, 4)])
 
 
+def test_pyproxy_iter_throw(selenium):
+    selenium.run_js(
+        """
+        const lst = pyodide.runPython("[1, 2, 3]");
+        const it = lst[Symbol.iterator]();
+        assert(() => it.next().value === 1);
+        const err = new Error("stop");
+        let caught;
+        try {
+            it.throw(err);
+        } catch (e) {
+            caught = e;
+        }
+        assert(() => caught === err);
+        assert(() => !caught.pyodide_fatal_error);
+        assert(() => pyodide.runPython("1 + 1") === 2);
+        lst.destroy();
+
+        pyodide.runPython(`
+            import weakref
+
+            class CustomIter:
+                def __init__(self):
+                    self.i = 0
+                def __iter__(self):
+                    return self
+                def __next__(self):
+                    self.i += 1
+                    return self.i
+
+            refs = []
+            class CustomIterable:
+                def __iter__(self):
+                    it = CustomIter()
+                    refs.append(weakref.ref(it))
+                    return it
+
+            iterable = CustomIterable()
+        `);
+        const iterable = pyodide.globals.get("iterable");
+        const customIt = iterable[Symbol.iterator]();
+        assert(() => customIt.next().value === 1);
+        assert(() => pyodide.runPython("refs[0]() is not None"));
+        const err2 = new Error("stop custom");
+        let caught2;
+        try {
+            customIt.throw(err2);
+        } catch (e) {
+            caught2 = e;
+        }
+        assert(() => caught2 === err2);
+        assert(() => !caught2.pyodide_fatal_error);
+        assert(() => pyodide.runPython("1 + 1") === 2);
+        assert(() => pyodide.runPython("refs[0]() is None"));
+        iterable.destroy();
+        """
+    )
+
+
 def test_pyproxy_get_buffer(selenium):
     selenium.run_js(
         """

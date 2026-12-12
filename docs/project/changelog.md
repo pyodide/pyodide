@@ -133,6 +133,11 @@ myst:
   `constructor`.
   {pr}`6566`
 
+- {{ Fix }} Calling `throw()` on a JavaScript iterator obtained from a
+  `PyProxy` iterable no longer triggers a fatal error and now propagates the
+  thrown error to the caller while cleaning up the underlying Python iterator.
+  {pr}`6639`
+
 ## Version 314.0.8
 
 _November 13, 2026_
