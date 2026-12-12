@@ -320,7 +320,10 @@ def test_snapshot_globals_proxy_null_and_prototype(selenium_standalone_noload):
         globalThis.frozenObj = Object.freeze({ a: 1 });
         globalThis.myObj = Object.create({ hello: "world" });
         try {
-            const py1 = await loadPyodide({_makeSnapshot: true});
+            const py1 = await loadPyodide({
+                _makeSnapshot: true,
+                jsglobals: globalThis,
+            });
             py1.runPython(`
                 import js
                 from pyodide.ffi import jsnull
@@ -338,7 +341,10 @@ def test_snapshot_globals_proxy_null_and_prototype(selenium_standalone_noload):
                 proto = js.Object.getPrototypeOf(js.myObj)
             `);
             const snapshot = py1.makeMemorySnapshot();
-            const py2 = await loadPyodide({_loadSnapshot: snapshot});
+            const py2 = await loadPyodide({
+                _loadSnapshot: snapshot,
+                jsglobals: globalThis,
+            });
             assert(() => py2.runPython("proto.hello") === "world");
             assert(
                 () =>
