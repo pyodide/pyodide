@@ -1953,6 +1953,41 @@ def test_buffer_format_string(selenium):
         assert array_name == expected_array_name
 
 
+@run_in_pyodide
+def test_buffer_big_endian_64bit(selenium):
+    """Converting a big endian 64 bit buffer must not corrupt values whose bytes
+    look like a NaN when they are read as a float64.
+
+    JavaScript engines are allowed to canonicalize NaNs and JavaScriptCore does,
+    so the byte swap has to be done with integers.
+    """
+    import ctypes
+
+    from pyodide.ffi import to_js
+
+    # -1, 2**63 - 1, and 0x123456789ABCF0FF are NaN patterns when byte swapped.
+    signed = [-1, 2**63 - 1, 0x123456789ABCF0FF, 42, -(2**63)]
+    unsigned = [2**64 - 1, 0x123456789ABCF0FF, 42, 0]
+    for ctype, fmt, array_name, values in [
+        (ctypes.c_int64, ">q", "BigInt64Array", signed),
+        (ctypes.c_uint64, ">Q", "BigUint64Array", unsigned),
+    ]:
+        arr = (ctype.__ctype_be__ * len(values))(*values)
+        # ctypes doesn't fill in the strides of its buffers but memoryview does.
+        buf = memoryview(arr)
+        assert buf.format == fmt
+        res = to_js(buf)
+        assert res.constructor.name == array_name
+        assert list(res) == values
+
+    doubles = [1.5, -2.25, float("inf"), 0.0]
+    buf = memoryview((ctypes.c_double.__ctype_be__ * len(doubles))(*doubles))
+    assert buf.format == ">d"
+    res = to_js(buf)
+    assert res.constructor.name == "Float64Array"
+    assert list(res) == doubles
+
+
 def test_dict_converter_cache1(selenium):
     selenium.run_js(
         """
