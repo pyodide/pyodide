@@ -717,13 +717,15 @@ JsProxy_GetIter(PyObject* self)
 }
 
 // clang-format off
-EM_JS_NUM(
+EM_JS_VAL(
 JsVal,
 handle_next_result_js,
 (JsVal res, int* done, char** msg),
 {
   let errmsg;
-  if(typeof res !== "object") {
+  if(res === null) {
+    errmsg = `Result should have type "object" not "null"`;
+  } else if(typeof res !== "object") {
     errmsg = `Result should have type "object" not "${typeof res}"`;
   } else if(typeof res.done === "undefined") {
     if (typeof res.then === "function") {
@@ -734,7 +736,7 @@ handle_next_result_js,
   }
   if (errmsg) {
     DEREF_U32(msg, 0) = stringToNewUTF8(errmsg);
-    DEREF_U32(done, 0) = -1;
+    return undefined;
   }
   DEREF_U32(done, 0) = res.done;
   return res.value;
@@ -751,14 +753,13 @@ handle_next_result(JsVal next_res, PyObject** result, int objmap_flags){
   // done:
   //   1 ==> finished
   //   0 ==> not finished
-  //  -1 ==> error (if msg is set, we set the error flag to a TypeError with
-  //         msg otherwise the error flag must already be set)
   if (msg) {
     PyErr_SetString(PyExc_TypeError, msg);
     free(msg);
     FAIL();
   }
-  FAIL_IF_MINUS_ONE(done);
+  // Reading res.done or res.value raised, for example in a getter.
+  FAIL_IF_JS_ERROR(jsresult);
   // If there was no "value", "idresult" will be jsundefined
   // so pyvalue will be set to Py_None.
   *result = js2python_immutable(jsresult);

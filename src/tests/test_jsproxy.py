@@ -2328,7 +2328,7 @@ def test_gen_send_type_errors(selenium):
     import pytest
 
     from pyodide.code import run_js
-    from pyodide.ffi import JsAsyncIterator, JsGenerator, JsIterator
+    from pyodide.ffi import JsAsyncIterator, JsException, JsGenerator, JsIterator
 
     g = run_js(
         """
@@ -2361,6 +2361,26 @@ def test_gen_send_type_errors(selenium):
     )
     with pytest.raises(TypeError, match='Result has no "done" field.'):
         g.send(None)
+
+    g = run_js(
+        """
+        ({next(){ return null; }});
+        """
+    )
+    with pytest.raises(TypeError, match='Result should have type "object" not "null"'):
+        g.send(None)
+    with pytest.raises(TypeError, match='Result should have type "object" not "null"'):
+        next(g)
+
+    g = run_js(
+        """
+        ({next(){ return { get done() { throw new Error("oops"); } }; }});
+        """
+    )
+    with pytest.raises(JsException, match="oops"):
+        g.send(None)
+    with pytest.raises(JsException, match="oops"):
+        next(g)
 
 
 @run_in_pyodide
