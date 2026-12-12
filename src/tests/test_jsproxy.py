@@ -3232,3 +3232,63 @@ def test_jsproxy_attr_name_cache(selenium):
     o.from_ = 1
     assert run_js("(o) => o.from")(o) == 1
     assert o.from_ == 1
+
+
+@run_in_pyodide
+def test_jsproxy_many_traits_slots(selenium):
+    # Regression test: objects combining many traits (Array + iterator +
+    # async iterator + mapping-like + thenable + error-like) exceed the old
+    # fixed slots[20] buffer in JsProxy_create_subtype.
+    from pyodide.code import run_js
+    from pyodide.ffi import JsException, JsProxy
+
+    holder = run_js(
+        """
+        ({
+            multi: Object.assign([1, 2], {
+                next() { return { done: true }; },
+                get() {},
+                set() {},
+                has() { return false; },
+                then() {},
+                [Symbol.asyncIterator]() { return this; },
+            }),
+            multiError: Object.assign([3, 4], {
+                next() { return { done: true }; },
+                get() {},
+                set() {},
+                has() { return false; },
+                then() {},
+                [Symbol.asyncIterator]() { return this; },
+                name: "MultiError",
+                message: "boom",
+                stack: "stack",
+            }),
+        })
+        """
+    )
+
+    multi = holder.multi
+    assert isinstance(multi, JsProxy)
+    assert len(multi) == 2
+    assert multi[0] == 1
+    assert multi.to_py() == [1, 2]
+
+    multi_err = holder.multiError
+    assert isinstance(multi_err, JsException)
+    assert len(multi_err) == 2
+    assert multi_err[0] == 3
+    assert multi_err.to_py() == [3, 4]
+
+    # Also verify as_py_json() handles a revoked Proxy cleanly.
+    revoked_holder = run_js(
+        """
+        (() => {
+            const { proxy, revoke } = Proxy.revocable({}, {});
+            revoke();
+            return { inner: proxy };
+        })()
+        """
+    )
+    objmap = revoked_holder.as_py_json()
+    assert isinstance(objmap["inner"], JsProxy)
