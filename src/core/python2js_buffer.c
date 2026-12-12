@@ -58,6 +58,15 @@ _python2js_buffer(PyObject* x)
   if (PyObject_GetBuffer(x, &view, PyBUF_FULL_RO) == -1) {
     return JS_ERROR;
   }
+  // Some exporters leave strides NULL even though we requested them. ctypes
+  // does this for instance. In that case the buffer is C contiguous.
+  Py_ssize_t cstrides[PyBUF_MAX_NDIM];
+  Py_ssize_t* strides = view.strides;
+  if (strides == NULL && view.ndim > 0) {
+    PyBuffer_FillContiguousStrides(
+      view.ndim, view.shape, cstrides, view.itemsize, 'C');
+    strides = cstrides;
+  }
   // clang-format off
   JsVal result = _python2js_buffer_inner(
     view.buf,
@@ -65,7 +74,7 @@ _python2js_buffer(PyObject* x)
     view.ndim,
     view.format,
     view.shape,
-    view.strides,
+    strides,
     view.suboffsets
   );
   // clang-format on

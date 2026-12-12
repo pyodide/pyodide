@@ -138,6 +138,11 @@ myst:
   `constructor`.
   {pr}`6566`
 
+- {{ Fix }} Converting a `ctypes` array to JavaScript no longer returns the
+  first element repeated. `ctypes` does not fill in the strides of its buffers,
+  which Pyodide assumed were always present.
+  {pr}`6645`
+
 ## Version 314.0.8
 
 _November 13, 2026_
