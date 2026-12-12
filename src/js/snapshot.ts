@@ -46,7 +46,7 @@ export function makeGlobalsProxy(
       if (descr && descr.set && !descr.get) {
         return orig;
       }
-      if (!["object", "function"].includes(typeof orig)) {
+      if (orig === null || !["object", "function"].includes(typeof orig)) {
         return orig;
       }
       return makeGlobalsProxy(orig, [...accessorList, prop]);
@@ -57,12 +57,12 @@ export function makeGlobalsProxy(
       thisArg = thisArg?.[getObject] ?? thisArg;
       return Reflect.apply(target, thisArg, argumentList);
     },
-    getPrototypeOf() {
-      // @ts-ignore
-      return makeGlobalsProxy(Reflect.getPrototypeOf(...arguments), [
-        ...accessorList,
-        "[getProtoTypeOf]",
-      ]);
+    getPrototypeOf(target) {
+      const proto = Reflect.getPrototypeOf(target);
+      if (proto === null || !Reflect.isExtensible(target)) {
+        return proto;
+      }
+      return makeGlobalsProxy(proto, [...accessorList, "[getProtoTypeOf]"]);
     },
   });
 }
@@ -340,7 +340,12 @@ export function syncUpSnapshotLoad2(
     if (!e) {
       x = e;
     } else if ("path" in e) {
-      x = e.path.reduce((x, y) => x[y], jsglobals) || null;
+      x =
+        e.path.reduce(
+          (x, y) =>
+            y === "[getProtoTypeOf]" ? Object.getPrototypeOf(x) : x[y],
+          jsglobals,
+        ) || null;
     } else if ("API" in e) {
       x = API;
     } else {
