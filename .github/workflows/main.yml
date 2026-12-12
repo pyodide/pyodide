@@ -821,7 +821,7 @@ jobs:
       - name: install test requirements
         shell: bash -l {0}
         run: |
-          curl -fsSL https://deno.land/install.sh | sudo DENO_INSTALL=/usr/local sh -s v1.33.1
+          curl -fsSL https://deno.land/install.sh | sudo DENO_INSTALL=/usr/local sh -s v2.9.9
           deno --version
 
       - name: run deno tests

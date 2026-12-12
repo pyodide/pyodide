@@ -11,7 +11,6 @@ import { TypedArray, PackageData, FSType, Lockfile } from "./types";
 import { RUNTIME_ENV } from "./environments";
 // @ts-ignore
 import LiteralMap from "./common/literal-map";
-import abortSignalAny from "./common/abortSignalAny";
 import {
   makeGlobalsProxy,
   SnapshotConfig,
@@ -81,16 +80,6 @@ API.restoreState = (state: any) => API.pyodide_py._state.restore_state(state);
 API.scheduleCallback = scheduleCallback;
 
 API.initializeNodeSockFS = initializeNodeSockFS;
-
-// @ts-ignore
-if (typeof AbortSignal !== "undefined" && AbortSignal.any) {
-  /** @private */
-  // @ts-ignore
-  API.abortSignalAny = AbortSignal.any;
-} else {
-  /** @private */
-  API.abortSignalAny = abortSignalAny;
-}
 
 API.LiteralMap = LiteralMap;
 
@@ -476,6 +465,9 @@ export class PyodideAPI_ {
       throw e;
     }
     try {
+      if (py_result === 0) {
+        _pythonexc2js();
+      }
       if (_JsProxy_Check(py_result)) {
         // Oops, just created a JsProxy. Return the original object.
         return obj;
@@ -547,7 +539,7 @@ export class PyodideAPI_ {
         `Expected argument 'buffer' to be an ArrayBuffer or an ArrayBuffer view`,
       );
     }
-    API.typedArrayAsUint8Array(buffer);
+    buffer = API.typedArrayAsUint8Array(buffer);
 
     let extract_dir = options.extractDir;
     API.package_loader.unpack_buffer.callKwargs({
@@ -822,10 +814,9 @@ function wrapPythonGlobals(globals_dict: PyDict, builtins_dict: PyDict) {
   });
 }
 
-let bootstrapFinalized: () => void;
-API.bootstrapFinalizedPromise = new Promise<void>(
-  (r) => (bootstrapFinalized = r),
-);
+const { promise: bootstrapFinalizedPromise, resolve: bootstrapFinalized } =
+  Promise.withResolvers<void>();
+API.bootstrapFinalizedPromise = bootstrapFinalizedPromise;
 
 /**
  * This function is called after the emscripten module is finished initializing,
@@ -908,6 +899,6 @@ API.finalizeBootstrap = function (
   // copy some last constants onto public API.
   pyodide.pyodide_py = API.pyodide_py;
   pyodide.globals = API.globals;
-  bootstrapFinalized!();
+  bootstrapFinalized();
   return pyodide;
 };
