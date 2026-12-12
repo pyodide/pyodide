@@ -19,6 +19,8 @@ except ImportError:
     print("Requires pyodide-build package to be installed")
     sys.exit(1)
 
+from create_build_config import write_build_config
+
 
 def _versions_equal(left: str, right: str) -> bool:
     try:
@@ -245,6 +247,11 @@ def create(
     _copy_xbuild_files(pyodide_root, xbuildenv_path, skip_missing_files)
     _copy_wasm_libs(pyodide_root, xbuildenv_root, skip_missing_files)
     _copy_emcc_patches(pyodide_root, xbuildenv_root)
+    # Lets pyodide-build read the build configuration without running make.
+    # Makefile.envs is still copied for older versions of pyodide-build.
+    write_build_config(
+        xbuildenv_root / "build-config.json", pyodide_root / "Makefile.envs"
+    )
 
     (xbuildenv_root / "package.json").write_text("{}")
 
