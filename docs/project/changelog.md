@@ -90,6 +90,11 @@ myst:
   JavaScript objects.
   {pr}`6541`
 
+- {{ Fix }} Fixed an infinite loop and buffer over-read in
+  {js:func}`~pyodide.setStdin` when a custom `stdin` callback returns numeric
+  character codes, and returned immediately on zero-length reads.
+  {pr}`6636`
+
 ### Python API
 
 - {{ Fix }} Tracebacks for code run with a `filename` now show carets under the
