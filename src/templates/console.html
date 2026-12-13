@@ -150,9 +150,9 @@
         const ps2 = "... ";
 
         async function lock() {
-          let resolve;
           const ready = term.ready;
-          term.ready = new Promise((res) => (resolve = res));
+          const { promise, resolve } = Promise.withResolvers();
+          term.ready = promise;
           await ready;
           return resolve;
         }

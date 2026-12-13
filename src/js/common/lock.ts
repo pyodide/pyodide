@@ -13,10 +13,9 @@ export function createLock() {
    */
   async function acquireLock() {
     const old_lock = _lock;
-    let releaseLock: () => void;
-    _lock = new Promise((resolve) => (releaseLock = resolve));
+    const { promise, resolve: releaseLock } = Promise.withResolvers<void>();
+    _lock = promise;
     await old_lock;
-    // @ts-ignore
     return releaseLock;
   }
   return acquireLock;

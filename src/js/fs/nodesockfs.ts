@@ -18,10 +18,6 @@ import {
 import type { SocketOptions, ConnectFunc } from "./wintercg-sockets";
 import type { FSStream, FSNode } from "../types";
 import { sleep } from "../scheduler";
-import {
-  createResolvable,
-  type ResolvablePromise,
-} from "../common/resolveable";
 
 interface NodeSock {
   family: number;
@@ -51,7 +47,7 @@ interface NodeSock {
    * Promise that resolves when data is available
    * Used in blocking mode to suspend the WASM stack until data is available.
    */
-  dataAvailable: ResolvablePromise | null;
+  dataAvailable: PromiseWithResolvers<void> | null;
 
   /** A read() call is in flight on the current ReadableStream reader. */
   readPending: boolean;
@@ -194,9 +190,9 @@ export async function initializeNodeSockFS(
     if (!sock.reader) {
       return Promise.resolve();
     }
-    sock.dataAvailable ??= createResolvable();
+    sock.dataAvailable ??= Promise.withResolvers<void>();
     startRead(sock);
-    return sock.dataAvailable;
+    return sock.dataAvailable.promise;
   }
 
   function drainBuffer(sock: NodeSock, length: number): Uint8Array {
