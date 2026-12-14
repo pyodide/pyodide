@@ -79,10 +79,10 @@ function reportRecursiveError(during: string, err2: any) {
 /**
  * Make the public API throw when it is used. pyodide._module stays accessible.
  *
- * A key that can't be redefined is reported with onError and skipped, so the
- * rest of the API is still disabled.
+ * A key that can't be redefined is reported with error and
+ * skipped, so the rest of the API is still disabled.
  */
-function disablePublicApi(reason: string, onError: (err2: any) => void) {
+function disablePublicApi(reason: string, during: string) {
   let msg = `Pyodide already ${reason} and can no longer be used.`;
   for (let key of Reflect.ownKeys(API.public_api)) {
     if ((typeof key === "string" && key.startsWith("_")) || key === "version") {
@@ -97,7 +97,7 @@ function disablePublicApi(reason: string, onError: (err2: any) => void) {
         },
       });
     } catch (err2) {
-      onError(err2);
+      reportRecursiveError(during, err2);
     }
   }
 }
@@ -107,8 +107,7 @@ function disablePublicApi(reason: string, onError: (err2: any) => void) {
  * not an error, but the interpreter can't be used afterwards.
  */
 function handleExit(e: any): never {
-  const onError = (err2: any) => reportRecursiveError("exit", err2);
-  disablePublicApi("exited", onError);
+  disablePublicApi("exited", "exit");
   try {
     // on_fatal used to be called for exits too, so fall back to it.
     const hook = API.on_exit ?? API.on_fatal;
@@ -116,7 +115,7 @@ function handleExit(e: any): never {
       hook(e);
     }
   } catch (err2) {
-    onError(err2);
+    reportRecursiveError("exit", err2);
   }
   throw e;
 }
@@ -176,19 +175,18 @@ API.fatal_error = function (e: any): never {
   // Each step below gets its own try block: if one fails (e.g., dumping the
   // traceback traps because memory is corrupted), the later steps must still
   // run. In particular, embedders rely on on_fatal being called.
-  const onError = (err2: any) => reportRecursiveError("fatal error", err2);
   try {
     _dump_traceback();
   } catch (err2) {
-    onError(err2);
+    reportRecursiveError("fatal error", err2);
   }
-  disablePublicApi("fatally failed", onError);
+  disablePublicApi("fatally failed", "fatal error");
   try {
     if (API.on_fatal) {
       API.on_fatal(e);
     }
   } catch (err2) {
-    onError(err2);
+    reportRecursiveError("fatal error", err2);
   }
   throw e;
 };
