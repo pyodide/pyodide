@@ -23,7 +23,8 @@ declare var load: any;
 declare var Deno: any;
 declare var Bun: any;
 
-function getGlobalRuntimeEnv(): RuntimeEnv {
+/** @private */
+export function getGlobalRuntimeEnv(): RuntimeEnv {
   if (typeof API !== "undefined" && API !== globalThis.API) {
     // We're in pyodide.asm.mjs, get runtimeEnv off of API.
     // Hopefully this API !== globalThis.API prevents us from accidentally
