@@ -4315,12 +4315,19 @@ EM_JS_NUM(int, JsProxy_compute_typeflags, (JsVal obj, bool is_py_json), {
    *
    * Firefox respects this and has DOMException.stack. But Safari and Chrome do
    * not. Hence the special check here for DOMException.
+   *
+   * Native errors may also lack a stack. Safari doesn't define
+   * Error.prototype.stack and only adds an own stack property when the error
+   * is created with JavaScript frames on the stack, so e.g. the TypeError that
+   * a failed fetch() rejects with has no stack. Native errors always have the
+   * "[object Error]" type tag, so we accept that too.
    */
   SET_FLAG_IF(
     IS_ERROR,
     hasProperty(obj, "name") &&
       hasProperty(obj, "message") &&
-      (hasProperty(obj, "stack") || constructorName === "DOMException") &&
+      (hasProperty(obj, "stack") || typeTag === "[object Error]" ||
+       constructorName === "DOMException") &&
       !(type_flags & (IS_CALLABLE | IS_BUFFER))
   );
 
