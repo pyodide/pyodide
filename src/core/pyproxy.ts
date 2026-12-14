@@ -1143,11 +1143,16 @@ function* iter_helper(
   const to_destroy = [];
   try {
     while (true) {
-      Py_ENTER();
-      const item = __pyproxy_iter_next(iterptr, proxyCache, is_json_adaptor);
-      Py_EXIT();
-      if (item === Module.error) {
-        break;
+      let item;
+      try {
+        Py_ENTER();
+        item = __pyproxy_iter_next(iterptr, proxyCache, is_json_adaptor);
+        Py_EXIT();
+        if (item === Module.error) {
+          break;
+        }
+      } catch (e) {
+        API.fatal_error(e);
       }
       yield item;
       // If it's a json adaptor, we cached the result so we don't need to
@@ -1157,8 +1162,6 @@ function* iter_helper(
         to_destroy.push(item);
       }
     }
-  } catch (e) {
-    API.fatal_error(e);
   } finally {
     Module.finalizationRegistry.unregister(token);
     _Py_DecRef(iterptr);
