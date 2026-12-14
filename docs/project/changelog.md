@@ -90,6 +90,10 @@ myst:
   JavaScript objects.
   {pr}`6541`
 
+- {{ Fix }} Concurrent calls to {js:func}`~pyodide.loadPackage` with
+  `messageCallback` or `errorCallback` no longer race on shared callback state,
+  misroute log messages between calls, or leak callbacks to subsequent calls.
+  {pr}`6641`
 - {{ Fix }} Fixed an infinite loop and buffer over-read in
   {js:func}`~pyodide.setStdin` when a custom `stdin` callback returns numeric
   character codes, and returned immediately on zero-length reads.
