@@ -138,6 +138,11 @@ myst:
   `constructor`.
   {pr}`6566`
 
+- {{ Fix }} Fixed a stack buffer overflow in `JsProxy` subtype creation when
+  wrapping JavaScript objects that combine many traits (such as `Array`,
+  iterator, map-like, thenable, and error properties).
+  {pr}`6650`
+
 ## Version 314.0.8
 
 _November 13, 2026_

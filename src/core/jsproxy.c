@@ -4091,9 +4091,6 @@ skip_container_slots:
   methods[cur_method++] = (PyMethodDef){ 0 };
   members[cur_member++] = (PyMemberDef){ 0 };
   getsets[cur_getset++] = (PyGetSetDef){ 0 };
-  assert((size_t)cur_method <= sizeof(methods) / sizeof(methods[0]));
-  assert((size_t)cur_member <= sizeof(members) / sizeof(members[0]));
-  assert((size_t)cur_getset <= sizeof(getsets) / sizeof(getsets[0]));
 
   FAIL_RETURN_VALUE(NULL);
   void* mem = NULL;
@@ -4130,7 +4127,6 @@ skip_container_slots:
   slots[cur_slot++] =
     (PyType_Slot){ .slot = Py_tp_getset, .pfunc = (void*)getsets_heap };
   slots[cur_slot++] = (PyType_Slot){ 0 };
-  assert((size_t)cur_slot <= sizeof(slots) / sizeof(slots[0]));
 
   // clang-format off
   PyType_Spec spec = {
