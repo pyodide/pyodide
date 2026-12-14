@@ -71,19 +71,9 @@ Module.processBufferFormatString = function (formatStr, errorMessage = "") {
       arrayType = Uint32Array;
       break;
     case "q":
-      if (globalThis.BigInt64Array === undefined) {
-        throw new Error(
-          "BigInt64Array is not supported on this browser." + errorMessage,
-        );
-      }
       arrayType = BigInt64Array;
       break;
     case "Q":
-      if (globalThis.BigUint64Array === undefined) {
-        throw new Error(
-          "BigUint64Array is not supported on this browser." + errorMessage,
-        );
-      }
       arrayType = BigUint64Array;
       break;
     case "e":
@@ -270,8 +260,8 @@ Module.get_converter = function (format, itemsize) {
       setFuncName = "setUint32";
       break;
     case 8:
-      getFuncName = "getFloat64";
-      setFuncName = "setFloat64";
+      getFuncName = "getBigUint64";
+      setFuncName = "setBigUint64";
       break;
     default:
       throw new Error(`Unexpected size ${itemsize}`);
