@@ -45,6 +45,10 @@ myst:
   since Firefox 160.
   {pr}`6572`
 
+- {{ Fix }} JavaScript errors without a `stack` property are now converted to
+  `JsException`.
+  {pr}`6653`
+
 - {{ Fix }} The command line runner now exits with the status passed to
   `os._exit()` when it is called from an `atexit` handler, from an event loop
   callback, or from a finalizer that runs at exit.
