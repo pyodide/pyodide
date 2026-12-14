@@ -419,6 +419,7 @@ def test_snapshot_package(selenium_standalone_noload):
     )
 
 
+@pytest.mark.requires_dynamic_linking
 def test_snapshot_shared_library(selenium_standalone_noload):
     selenium = selenium_standalone_noload
     match = "Cannot make a memory snapshot after loading shared libraries"

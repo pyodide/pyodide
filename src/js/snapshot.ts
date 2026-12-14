@@ -252,10 +252,7 @@ API.makeSnapshot = function (serializer?: (obj: any) => any): Uint8Array {
       "makeSnapshot only works if you passed the makeSnapshot option to loadPyodide",
     );
   }
-  // The memory refers to the code of the shared libraries by table index and
-  // to their data by address. We don't record where they were loaded so we
-  // can't put them back in the same place.
-  const loadedLibs = Object.keys(Module.LDSO.loadedLibsByName).filter(
+  const loadedLibs = Object.keys(Module.LDSO?.loadedLibsByName ?? {}).filter(
     (name) => name !== "__main__",
   );
   if (loadedLibs.length > 0) {
