@@ -27,6 +27,10 @@ myst:
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
 
+- {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
+  119, Safari 17.4, and Node.js 22.
+  {pr}`6637`
+
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the
   `WebAssembly.SuspendError` that the browser engine raises.
@@ -90,6 +94,15 @@ myst:
   JavaScript objects.
   {pr}`6541`
 
+- {{ Fix }} Concurrent calls to {js:func}`~pyodide.loadPackage` with
+  `messageCallback` or `errorCallback` no longer race on shared callback state,
+  misroute log messages between calls, or leak callbacks to subsequent calls.
+  {pr}`6641`
+- {{ Fix }} Fixed an infinite loop and buffer over-read in
+  {js:func}`~pyodide.setStdin` when a custom `stdin` callback returns numeric
+  character codes, and returned immediately on zero-length reads.
+  {pr}`6636`
+
 ### Python API
 
 - {{ Fix }} Tracebacks for code run with a `filename` now show carets under the
@@ -106,6 +119,11 @@ myst:
   error. When reading the body of a `FetchResponse` fails the same way, its
   methods now raise `OSError` instead of `AttributeError`.
   {pr}`6601`
+
+- {{ Fix }} {py:func}`pyodide.code.relaxed_call` and
+  `PyProxy.callRelaxed` now work on callables that are not hashable,
+  such as instances of a dataclass that defines `__call__`.
+  {pr}`6589`
 
 ### Python / JavaScript type conversions
 
@@ -127,6 +145,11 @@ myst:
   that are also properties of `Object.prototype`, such as `toString` or
   `constructor`.
   {pr}`6566`
+
+- {{ Fix }} Calling `throw()` on a JavaScript iterator obtained from a
+  `PyProxy` iterable no longer triggers a fatal error and now propagates the
+  thrown error to the caller while cleaning up the underlying Python iterator.
+  {pr}`6639`
 
 ## Version 314.0.8
 
