@@ -371,7 +371,14 @@ async function prepareSnapshot(
     ? (snp as Uint8Array)
     : new Uint8Array(snp);
   emscriptenSettings.noInitialRun = true;
-  emscriptenSettings.INITIAL_MEMORY = snapshot.length;
+  // The linear memory goes from the offset in the header to the end of the
+  // snapshot, see snapshot.ts.
+  const memoryOffset = new Uint32Array(
+    snapshot.buffer,
+    snapshot.byteOffset,
+    2,
+  )[1];
+  emscriptenSettings.INITIAL_MEMORY = snapshot.length - memoryOffset;
 
   return snapshot;
 }

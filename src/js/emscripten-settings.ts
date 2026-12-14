@@ -156,8 +156,12 @@ function computeVersionTuple(Module: PyodideModule): [number, number, number] {
  *
  * @param stdlibURL The URL for the Python standard library
  */
-function installStdlib(stdlibURL: string): PreRunFunc {
-  const stdlibPromise: Promise<Uint8Array> = loadBinaryFile(stdlibURL);
+function installStdlib(stdlibURL: string, inSnapshot: boolean): PreRunFunc {
+  // A memory snapshot contains the whole file system including the standard
+  // library.
+  const stdlibPromise: Promise<Uint8Array> | undefined = inSnapshot
+    ? undefined
+    : loadBinaryFile(stdlibURL);
   return async (Module: PyodideModule) => {
     Module.API.pyVersionTuple = computeVersionTuple(Module);
     const [pymajor, pyminor] = Module.API.pyVersionTuple;
@@ -168,6 +172,9 @@ function installStdlib(stdlibURL: string): PreRunFunc {
     // computation finds it. This prevents a warning about not finding it at
     // startup.
     Module.FS.mkdirTree(`/lib/python${pymajor}.${pyminor}/lib-dynload`);
+    if (!stdlibPromise) {
+      return;
+    }
     Module.addRunDependency("install-stdlib");
 
     try {
@@ -197,7 +204,7 @@ function getFileSystemInitializationFuncs(
   }
 
   return [
-    installStdlib(stdLibURL),
+    installStdlib(stdLibURL, !!config._loadSnapshot),
     createHomeDirectory(config.env.HOME),
     setEnvironment(config.env),
     initializeNativeFS,

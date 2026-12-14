@@ -1,4 +1,5 @@
 import { scheduleCallback } from "./scheduler";
+import { type FSSnapshotIndex, restoreFS, serializeFS } from "./fs/snapshot";
 
 declare var Module: any;
 
@@ -11,7 +12,7 @@ API.getExpectedKeys = function () {
     API,
     scheduleCallback,
     API,
-    {},
+    API.public_api.loadedPackages,
   ];
 };
 
@@ -74,14 +75,28 @@ type SerializedHiwireValue =
   | null;
 
 /**
+ * The result of serializeHiwireState.
  * @hidden
  */
-export type SnapshotConfig = {
+export type HiwireState = {
   hiwireKeys: SerializedHiwireValue[];
   immortalKeys: string[];
 };
 
+/**
+ * @hidden
+ */
+export type SnapshotConfig = {
+  hiwire: HiwireState;
+  fs: FSSnapshotIndex;
+};
+
 const SNAPSHOT_MAGIC = 0x706e7300; // "\x00snp"
+// Layout of a snapshot:
+//
+//   header | json config | file system contents | padding | linear memory
+//
+// The linear memory starts at "offset to binary" and goes to the end.
 const HEADER_SIZE_IN_BYTES =
   4 /* magic */ +
   4 /* offset to binary */ +
@@ -148,7 +163,7 @@ function checkJsNoValue() {
 API.serializeHiwireState = function (
   serializer?: (obj: any) => any,
   checkEntryFn?: (index: number, value: any, expected: any) => void,
-): SnapshotConfig {
+): HiwireState {
   if (!checkEntryFn) {
     checkEntryFn = checkEntry;
   }
@@ -237,21 +252,38 @@ API.makeSnapshot = function (serializer?: (obj: any) => any): Uint8Array {
       "makeSnapshot only works if you passed the makeSnapshot option to loadPyodide",
     );
   }
-  const snapshotConfig = API.serializeHiwireState(serializer);
-  const snapshotConfigString = JSON.stringify(snapshotConfig);
-  let snapshotOffset = HEADER_SIZE_IN_BYTES + 2 * snapshotConfigString.length;
-  // align to 16 bytes
-  snapshotOffset = Math.ceil(snapshotOffset / 16) * 16;
-  const snapshot = new Uint8Array(snapshotOffset + Module.HEAP8.length);
-  const encoder = new TextEncoder();
-  const { written: jsonLength } = encoder.encodeInto(
-    snapshotConfigString,
-    snapshot.subarray(HEADER_SIZE_IN_BYTES),
+  // The memory refers to the code of the shared libraries by table index and
+  // to their data by address. We don't record where they were loaded so we
+  // can't put them back in the same place.
+  const loadedLibs = Object.keys(Module.LDSO.loadedLibsByName).filter(
+    (name) => name !== "__main__",
   );
+  if (loadedLibs.length > 0) {
+    throw new Error(
+      "Cannot make a memory snapshot after loading shared libraries: " +
+        loadedLibs.join(", "),
+    );
+  }
+  const fs = serializeFS(Module.FS);
+  const snapshotConfig: SnapshotConfig = {
+    hiwire: API.serializeHiwireState(serializer),
+    fs: fs.index,
+  };
+  const json = new TextEncoder().encode(JSON.stringify(snapshotConfig));
+  const fsOffset = HEADER_SIZE_IN_BYTES + json.length;
+  // align to 16 bytes
+  const snapshotOffset = Math.ceil((fsOffset + fs.size) / 16) * 16;
+  const snapshot = new Uint8Array(snapshotOffset + Module.HEAP8.length);
+  snapshot.set(json, HEADER_SIZE_IN_BYTES);
+  let pos = fsOffset;
+  for (const chunk of fs.chunks) {
+    snapshot.set(chunk, pos);
+    pos += chunk.length;
+  }
   const uint32View = new Uint32Array(snapshot.buffer);
   uint32View[0] = SNAPSHOT_MAGIC;
   uint32View[1] = snapshotOffset;
-  uint32View[2] = jsonLength!;
+  uint32View[2] = json.length;
   uint32View[3] = 0; // padding
   encodeBuildId(API.config.BUILD_ID, uint32View.subarray(4, 4 + 8));
   snapshot.subarray(snapshotOffset).set(Module.HEAP8);
@@ -281,11 +313,17 @@ API.restoreSnapshot = function (snapshot: Uint8Array): SnapshotConfig {
     HEADER_SIZE_IN_BYTES,
     HEADER_SIZE_IN_BYTES + jsonLength,
   );
-  snapshot = snapshot.subarray(snapshotOffset);
   const jsonStr = new TextDecoder().decode(jsonBuf);
   const snapshotConfig: SnapshotConfig = JSON.parse(jsonStr);
+  // The files are views into this buffer and writing to a file can write to
+  // the buffer, so we need our own copy.
+  const fsData = snapshot.slice(
+    HEADER_SIZE_IN_BYTES + jsonLength,
+    snapshotOffset,
+  );
+  restoreFS(Module.FS, snapshotConfig.fs, fsData);
   // @ts-ignore
-  Module.HEAP8.set(snapshot);
+  Module.HEAP8.set(snapshot.subarray(snapshotOffset));
   return snapshotConfig;
 };
 
@@ -335,7 +373,7 @@ export function syncUpSnapshotLoad2(
 ) {
   const expectedKeys = API.getExpectedKeys();
   expectedKeys.forEach((v, idx) => tableSet(idx, v));
-  snapshotConfig.hiwireKeys.forEach((e, idx) => {
+  snapshotConfig.hiwire.hiwireKeys.forEach((e, idx) => {
     let x;
     if (!e) {
       x = e;
@@ -354,5 +392,7 @@ export function syncUpSnapshotLoad2(
     // @ts-ignore
     tableSet(expectedKeys.length + idx, x);
   });
-  snapshotConfig.immortalKeys.forEach((v) => Module.__hiwire_immortal_add(v));
+  snapshotConfig.hiwire.immortalKeys.forEach((v) =>
+    Module.__hiwire_immortal_add(v),
+  );
 }

@@ -309,3 +309,124 @@ def test_snapshot_pyfetch(selenium_standalone_noload):
         const py2 = await loadPyodide({_loadSnapshot: snapshot});
         """
     )
+
+
+def test_snapshot_file_system(selenium_standalone_noload):
+    selenium = selenium_standalone_noload
+    selenium.run_js(
+        """
+        const py1 = await loadPyodide({_makeSnapshot: true});
+        py1.FS.mkdirTree("/data/sub");
+        py1.FS.writeFile("/data/sub/a.txt", "contents of a");
+        py1.FS.symlink("sub/a.txt", "/data/link");
+        py1.FS.chmod("/data/sub/a.txt", 0o600);
+        py1.FS.writeFile("/home/pyodide/imported_mod.py", "x = 1");
+        py1.FS.writeFile("/data/lazy_mod.py", "y = 2");
+        py1.runPython(`
+            import os
+            import imported_mod
+
+            os.chdir("/data")
+            os.utime("/data/sub/a.txt", (1000, 2000))
+            log = open("/data/log.txt", "w+")
+            log.write("hello")
+            log.flush()
+        `);
+        const snapshot = py1.makeMemorySnapshot();
+        const copy = snapshot.slice();
+        const py2 = await loadPyodide({_loadSnapshot: snapshot});
+        py2.runPython(`
+            from pathlib import Path
+            import lazy_mod
+
+            assert imported_mod.x == 1
+            assert lazy_mod.y == 2
+            assert os.getcwd() == "/data"
+            assert Path("/data/sub/a.txt").read_text() == "contents of a"
+            assert os.readlink("/data/link") == "sub/a.txt"
+            assert Path("/data/link").read_text() == "contents of a"
+            st = os.stat("/data/sub/a.txt")
+            assert st.st_mode & 0o777 == 0o600
+            assert st.st_mtime == 2000
+
+            log.write(" world")
+            log.seek(0)
+            assert log.read() == "hello world"
+
+            # Writing to a restored file must not write to the snapshot
+            with open("/data/sub/a.txt", "r+") as f:
+                f.write("CONTENTS")
+        `);
+        assert(() => snapshot.every((v, i) => v === copy[i]));
+        """
+    )
+
+
+def test_snapshot_no_stdlib_download(selenium_standalone_noload):
+    selenium = selenium_standalone_noload
+    selenium.run_js(
+        """
+        const py1 = await loadPyodide({_makeSnapshot: true});
+        const snapshot = py1.makeMemorySnapshot();
+        const py2 = await loadPyodide({
+            _loadSnapshot: snapshot,
+            stdLibURL: "does-not-exist.zip",
+        });
+        // not imported by startup
+        py2.runPython("import colorsys");
+        """
+    )
+
+
+def test_snapshot_open_unlinked_file(selenium_standalone_noload):
+    selenium = selenium_standalone_noload
+    match = "Cannot serialize open file descriptor"
+    with pytest.raises(selenium.JavascriptException, match=match):
+        selenium.run_js(
+            """
+            const py1 = await loadPyodide({_makeSnapshot: true});
+            py1.runPython(`
+                import os
+
+                f = open("/tmp/a.txt", "w")
+                os.unlink("/tmp/a.txt")
+            `);
+            py1.makeMemorySnapshot();
+            """
+        )
+
+
+def test_snapshot_package(selenium_standalone_noload):
+    selenium = selenium_standalone_noload
+    selenium.run_js(
+        """
+        const py1 = await loadPyodide({_makeSnapshot: true});
+        await py1.loadPackage("pluggy");
+        py1.runPython("import pluggy");
+        const snapshot = py1.makeMemorySnapshot();
+        const py2 = await loadPyodide({_loadSnapshot: snapshot});
+        assert(() => py2.loadedPackages.pluggy === "default channel");
+        py2.runPython(`
+            from importlib.metadata import version
+            import pluggy._tracing  # not imported by pluggy/__init__.py
+            import pyodide_js
+
+            assert pluggy.PluginManager
+            assert version("pluggy")
+            assert pyodide_js.loadedPackages.pluggy == "default channel"
+        `);
+        """
+    )
+
+
+def test_snapshot_shared_library(selenium_standalone_noload):
+    selenium = selenium_standalone_noload
+    match = "Cannot make a memory snapshot after loading shared libraries"
+    with pytest.raises(selenium.JavascriptException, match=match):
+        selenium.run_js(
+            """
+            const py1 = await loadPyodide({_makeSnapshot: true});
+            await py1.loadPackage("test-dummy-nonpure");
+            py1.makeMemorySnapshot();
+            """
+        )
