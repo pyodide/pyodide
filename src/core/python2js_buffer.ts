@@ -269,10 +269,7 @@ Module._python2js_buffer_recursive = python2js_buffer_recursive;
  * conversion.
  * @returns A converter function ArrayBuffer => TypedArray
  */
-function get_converter(
-  format: number,
-  itemsize: number,
-): BufferConverter {
+function get_converter(format: number, itemsize: number): BufferConverter {
   let formatStr = UTF8ToString(format);
   let [ArrayType, bigEndian] = processBufferFormatString(formatStr);
   let formatChar = formatStr.slice(-1);
