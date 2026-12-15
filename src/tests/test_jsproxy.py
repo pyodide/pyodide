@@ -1405,6 +1405,69 @@ def test_raise_js_error(selenium):
 
 
 @run_in_pyodide
+def test_stackless_js_error(selenium):
+    import pytest
+
+    from pyodide.code import run_js
+    from pyodide.ffi import JsException
+
+    e = run_js(
+        """
+        const e = new TypeError("Load failed");
+        delete e.stack;
+        e
+        """
+    )
+    assert isinstance(e, JsException)
+    with pytest.raises(JsException, match="Load failed"):
+        raise e
+
+    # An object that only looks like an error is still not an error
+    o = run_js("({name: 'TypeError', message: 'Load failed'})")
+    assert not isinstance(o, JsException)
+
+
+@run_in_pyodide
+def test_stackless_js_error_thrown(selenium):
+    import pytest
+
+    from pyodide.code import run_js
+    from pyodide.ffi import JsException
+
+    f = run_js(
+        """
+        () => {
+            const e = new TypeError("Load failed");
+            delete e.stack;
+            throw e;
+        }
+        """
+    )
+    with pytest.raises(JsException, match="^TypeError: Load failed$"):
+        f()
+
+
+@run_in_pyodide
+async def test_stackless_js_error_rejected(selenium):
+    import pytest
+
+    from pyodide.code import run_js
+    from pyodide.ffi import JsException
+
+    f = run_js(
+        """
+        () => {
+            const e = new TypeError("Load failed");
+            delete e.stack;
+            return Promise.reject(e);
+        }
+        """
+    )
+    with pytest.raises(JsException, match="Load failed"):
+        await f()
+
+
+@run_in_pyodide
 def test_js_id(selenium):
     from pyodide.code import run_js
 
