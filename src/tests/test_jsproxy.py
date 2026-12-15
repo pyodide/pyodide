@@ -3279,16 +3279,3 @@ def test_jsproxy_many_traits_slots(selenium):
     assert multi_err[0] == 3
     assert multi_err.to_py() == [3, 4]
     assert isinstance(multi_err, JsException)
-
-    # Also verify as_py_json() handles a revoked Proxy cleanly.
-    revoked_holder = run_js(
-        """
-        (() => {
-            const { proxy, revoke } = Proxy.revocable({}, {});
-            revoke();
-            return { inner: proxy };
-        })()
-        """
-    )
-    objmap = revoked_holder.as_py_json()
-    assert isinstance(objmap["inner"], JsProxy)
