@@ -150,6 +150,12 @@ function getWindowsPathCandidates() {
     ...process.argv.slice(thisProgramIndex + 1),
     process.env.VIRTUAL_ENV,
     ...pythonPath,
+    // uv runs its interpreter query script from its cache directory, which
+    // may be on a different drive (by default %LOCALAPPDATA%\uv\cache).
+    // WindowsToLinuxPathFinder maps the native path in sys.path to the mount.
+    ...(process.env.UV !== undefined
+      ? [process.env.UV_CACHE_DIR, process.env.LOCALAPPDATA]
+      : []),
   ];
 }
 

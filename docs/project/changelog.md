@@ -19,8 +19,8 @@ myst:
 
 ### General
 
-- {{ Fix }} Fixed `uv` failing to inspect a Pyodide virtual environment on
-  Windows.
+- {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
+  virtual environment on Windows.
   {pr}`6630`
 
 - {{ Breaking }} Removed support for JSPI with Node 20. This support used an
