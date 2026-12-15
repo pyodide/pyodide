@@ -199,9 +199,7 @@ function js2python_bigint(value: bigint): PyObjectPtr {
  * we throw a PropagateError to propagate the error out to C. This causes
  * special handling in the EM_JS wrapper.
  */
-function js2python_convertImmutable(
-  value: any,
-): PyObjectPtr | undefined {
+function js2python_convertImmutable(value: any): PyObjectPtr | undefined {
   let result = js2python_convertImmutableInner(value);
   if (result === 0) {
     throw new PropagateError();
