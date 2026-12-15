@@ -853,6 +853,126 @@ def test_asyncio_run_loop_factory(selenium):
 
 
 @requires_jspi
+def test_asyncio_runner_interleaved(selenium):
+    """Several asyncio.Runners suspended at the same time.
+
+    The running loop is part of the per-task state saved when stack switching.
+    It used to be shared, so the loop installed by the last callback that ran
+    leaked into whatever ran next: a call entering from JavaScript picked up
+    another Runner's loop as its running loop, and a task created by
+    runPythonAsync landed on a Runner's loop and was cancelled when that Runner
+    closed.
+    """
+    result = selenium.run_js(
+        """
+        pyodide.runPython(`
+            import asyncio
+
+            main_loop = asyncio.get_event_loop()
+            log = []
+
+            def name(loop):
+                if loop is None:
+                    return "None"
+                if loop is main_loop:
+                    return "main"
+                return getattr(loop, "_tag", "other")
+
+            def call(tag, ms):
+                log.append(f"{tag} enter {name(asyncio._get_running_loop())}")
+
+                async def inner():
+                    asyncio.get_running_loop()._tag = f"runner{tag}"
+                    await asyncio.sleep(ms / 1000)
+                    return name(asyncio.get_running_loop())
+
+                with asyncio.Runner() as runner:
+                    inner_loop = runner.run(inner())
+                    log.append(f"{tag} inner {inner_loop}")
+                    log.append(f"{tag} run {name(asyncio._get_running_loop())}")
+                log.append(f"{tag} close {name(asyncio._get_running_loop())}")
+
+            async def plain_task():
+                log.append(f"task enter {name(asyncio._get_running_loop())}")
+                await asyncio.sleep(0.05)
+                log.append(f"task exit {name(asyncio._get_running_loop())}")
+        `);
+        const call = pyodide.globals.get("call");
+        try {
+            // Call 1 suspends, then call 2 enters and suspends, then call 1
+            // resumes while call 2 is still running.
+            const p1 = call.callPromising(1, 30);
+            await sleep(5);
+            const p2 = call.callPromising(2, 80);
+            const p3 = pyodide.runPythonAsync("await plain_task()");
+            await Promise.all([p1, p2, p3]);
+            await sleep(20);
+            const log = pyodide.runPython(`
+                log.append(f"end {name(asyncio._get_running_loop())}")
+                log
+            `);
+            const result = log.toJs();
+            log.destroy();
+            return result;
+        } finally {
+            call.destroy();
+        }
+        """
+    )
+    assert sorted(result) == sorted(
+        [
+            "1 enter main",
+            "2 enter main",
+            "task enter main",
+            "1 inner runner1",
+            "1 run main",
+            "1 close main",
+            "task exit main",
+            "2 inner runner2",
+            "2 run main",
+            "2 close main",
+            "end main",
+        ]
+    )
+
+
+@requires_jspi
+def test_running_loop_does_not_leak_from_callbacks(selenium):
+    """The loop a WebLoop installs while it runs a callback stays inside that
+    callback. Code that JavaScript calls afterwards sees the main loop, not the
+    loop whose callback happened to run last."""
+    result = selenium.run_js(
+        """
+        pyodide.runPython(`
+            import asyncio
+            from pyodide.webloop import WebLoop
+
+            main_loop = asyncio.get_event_loop()
+            other_loop = WebLoop()
+
+            async def on_other_loop():
+                assert asyncio.get_running_loop() is other_loop
+                await asyncio.sleep(0)
+
+            def run_other():
+                other_loop.run_until_complete(other_loop.create_task(on_other_loop()))
+        `);
+        const runOther = pyodide.globals.get("run_other");
+        try {
+            await runOther.callPromising();
+            return pyodide.runPython(`
+                running = asyncio._get_running_loop()
+                "main" if running is main_loop else "other" if running is other_loop else repr(running)
+            `);
+        } finally {
+            runOther.destroy();
+        }
+        """
+    )
+    assert result == "main"
+
+
+@requires_jspi
 def test_can_run_sync(selenium):
     results = selenium.run_js(
         """

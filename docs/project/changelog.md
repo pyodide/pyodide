@@ -31,6 +31,11 @@ myst:
   can now be used while the `WebLoop` is running, like `asyncio.run()`.
   {pr}`6633`
 
+- {{ Fix }} The running event loop is now saved and restored per task when stack
+  switching, so the loop that a `WebLoop` callback installs no longer leaks into
+  code that runs later, such as calls from JavaScript.
+  {pr}`6633`
+
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
   119, Safari 17.4, and Node.js 22.3.
   {pr}`6465` {pr}`6637` {pr}`6658`

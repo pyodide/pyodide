@@ -10,6 +10,7 @@
 //  * the frame chain
 //  * error flag
 //  * contextvars context
+//  * the running asyncio task and event loop
 //
 // We swap these per-task fields whenever we change tasks. Everything else on
 // the thread state is shared between tasks and is left alone.
@@ -45,6 +46,9 @@ int pystate_keepalive;
 // Defined in pystate_pycore.c since they require internal headers.
 PyObject*
 pystate_swap_asyncio_running_task(PyThreadState* tstate, PyObject* task);
+
+PyObject*
+pystate_swap_asyncio_running_loop(PyThreadState* tstate, PyObject* loop);
 
 uint16_t
 pystate_get_trash_dealloc_nesting(PyThreadState* tstate);
@@ -98,6 +102,8 @@ typedef struct
   PyObject* current_executor;
   // _PyThreadStateImpl.asyncio_running_task. Strong reference.
   PyObject* asyncio_running_task;
+  // _PyThreadStateImpl.asyncio_running_loop. Strong reference.
+  PyObject* asyncio_running_loop;
 } TaskState;
 
 /**
@@ -142,6 +148,7 @@ save_task_state(PyThreadState* tstate, TaskState* dst)
   dst->datastack_limit = tstate->datastack_limit;
   dst->current_executor = tstate->current_executor;
   dst->asyncio_running_task = pystate_swap_asyncio_running_task(tstate, NULL);
+  dst->asyncio_running_loop = pystate_swap_asyncio_running_loop(tstate, NULL);
 }
 
 /**
@@ -170,6 +177,8 @@ load_task_state(PyThreadState* tstate, TaskState* src)
   PyObject* old =
     pystate_swap_asyncio_running_task(tstate, src->asyncio_running_task);
   assert(old == NULL);
+  old = pystate_swap_asyncio_running_loop(tstate, src->asyncio_running_loop);
+  assert(old == NULL);
   memset(src, 0, sizeof(*src));
 }
 
@@ -177,10 +186,12 @@ load_task_state(PyThreadState* tstate, TaskState* src)
  * Set up the thread state for a brand new task. Called right after
  * save_task_state() in enter_promising_task(): the fields we inherit from the
  * caller are still on the thread state and everything else is replaced with a
- * blank slate. Steals a reference to `context`.
+ * blank slate. Steals a reference to `context`; `running_loop` is borrowed.
  */
 static void
-init_fresh_task(PyThreadState* tstate, PyObject* context)
+init_fresh_task(PyThreadState* tstate,
+                PyObject* context,
+                PyObject* running_loop)
 {
   tstate->context = context;
   tstate->context_ver++;
@@ -196,6 +207,11 @@ init_fresh_task(PyThreadState* tstate, PyObject* context)
   tstate->datastack_limit = NULL;
   tstate->current_executor = NULL;
   // asyncio_running_task was set to NULL by save_task_state().
+  // The running loop is inherited from the caller.
+  PyObject* old =
+    pystate_swap_asyncio_running_loop(tstate, Py_XNewRef(running_loop));
+  assert(old == NULL);
+  (void)old;
 }
 
 /**
@@ -219,6 +235,7 @@ cleanup_task(PyThreadState* tstate)
   tstate->datastack_top = NULL;
   tstate->datastack_limit = NULL;
   Py_XDECREF(pystate_swap_asyncio_running_task(tstate, NULL));
+  Py_XDECREF(pystate_swap_asyncio_running_loop(tstate, NULL));
 }
 
 /**
@@ -247,7 +264,7 @@ enter_promising_task(void)
   }
   PyThreadState* tstate = PyThreadState_Get();
   save_task_state(tstate, &outer);
-  init_fresh_task(tstate, context);
+  init_fresh_task(tstate, context, outer.asyncio_running_loop);
   in_task = true;
   return 0;
 }
