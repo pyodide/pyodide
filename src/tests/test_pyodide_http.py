@@ -222,7 +222,6 @@ def test_pyfetch_set_valid_credentials_value(selenium, httpserver):
 
 @pytest.mark.xfail_browsers(
     node="XMLHttpRequest is not available in node",
-    safari="raises TypeError: exceptions must derive from BaseException",
 )
 def test_pyfetch_cors_error(selenium, httpserver):
     httpserver.expect_oneshot_request("/test_pyfetch_cors_error").respond_with_data(

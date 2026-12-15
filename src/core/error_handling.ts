@@ -16,7 +16,9 @@ function ensureCaughtObjectIsError(e: any): Error {
   } else if (
     typeof e !== "object" ||
     e === null ||
-    typeof e.stack !== "string" ||
+    // Safari native errors created without JavaScript frames on the stack have
+    // no stack property. They are still errors.
+    (typeof e.stack !== "string" && API.getTypeTag(e) !== "[object Error]") ||
     typeof e.message !== "string"
   ) {
     // We caught something really weird. Be brave!

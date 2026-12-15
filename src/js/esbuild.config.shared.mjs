@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 const DEBUG = !!process.env.PYODIDE_DEBUG_JS;
 
@@ -15,7 +15,7 @@ const DEBUG = !!process.env.PYODIDE_DEBUG_JS;
 // TODO: Fix.
 const DISABLE_INSTANTIATE_WASM = !!process.env.PYODIDE_SOURCEMAP;
 
-const __dirname = dirname(new URL(import.meta.url).pathname);
+const __dirname = import.meta.dirname;
 
 const makefileEnvs = readFileSync(
   join(__dirname, "..", "..", "Makefile.envs"),
