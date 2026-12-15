@@ -937,6 +937,73 @@ def test_asyncio_runner_interleaved(selenium):
 
 
 @requires_jspi
+def test_asyncio_runner_interleaved_close(selenium):
+    """A Runner's close() must not be affected by another Runner closing.
+
+    Runner.close() calls loop.run_until_complete(loop.shutdown_asyncgens()).
+    WebLoop.run_until_complete() has to schedule that coroutine on the loop it
+    was called on. If it lands on whichever loop is the current event loop, it
+    can end up on another Runner's loop and get cancelled when that Runner
+    closes, which makes close() raise CancelledError.
+    """
+    result = selenium.run_js(
+        """
+        pyodide.runPython(`
+            import asyncio
+            from js import sleep as js_sleep
+
+            log = []
+            # Keep the generators alive so they are closed by
+            # shutdown_asyncgens() and not by the garbage collector.
+            agens = []
+
+            async def agen():
+                try:
+                    yield 1
+                    yield 2
+                finally:
+                    # Slow cleanup, so that shutdown_asyncgens() is still
+                    # running when the other Runner closes.
+                    await asyncio.sleep(0.1)
+
+            async def inner(ms, leave_agen):
+                if leave_agen:
+                    g = agen()
+                    agens.append(g)
+                    # Left unfinished, closed by shutdown_asyncgens()
+                    await g.__anext__()
+                await js_sleep(ms)
+
+            def call(tag, ms, leave_agen):
+                try:
+                    with asyncio.Runner() as runner:
+                        runner.run(inner(ms, leave_agen))
+                except BaseException as e:
+                    log.append(f"{tag} {type(e).__name__}")
+                else:
+                    log.append(f"{tag} ok")
+        `);
+        const call = pyodide.globals.get("call");
+        try {
+            // Runner 1 starts closing at ~30ms and takes 100ms to close its
+            // async generator. Runner 2 closes at ~85ms, in the middle of that.
+            const p1 = call.callPromising(1, 30, true);
+            await sleep(5);
+            const p2 = call.callPromising(2, 80, false);
+            await Promise.all([p1, p2]);
+            const log = pyodide.runPython("log");
+            const result = log.toJs();
+            log.destroy();
+            return result;
+        } finally {
+            call.destroy();
+        }
+        """
+    )
+    assert sorted(result) == ["1 ok", "2 ok"]
+
+
+@requires_jspi
 def test_running_loop_does_not_leak_from_callbacks(selenium):
     """The loop a WebLoop installs while it runs a callback stays inside that
     callback. Code that JavaScript calls afterwards sees the main loop, not the

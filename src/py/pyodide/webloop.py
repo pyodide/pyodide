@@ -394,10 +394,14 @@ class WebLoop(asyncio.AbstractEventLoop):
         """
         from pyodide_js._api import config
 
+        if asyncio.iscoroutine(future):
+            # Schedule the coroutine on this loop. Otherwise it would end up on
+            # the current event loop, which is not necessarily us.
+            future = self.create_task(future)
         if config.enableRunUntilComplete:
             self._install_asyncgen_hooks()
             return run_sync(future)
-        return asyncio.ensure_future(future)
+        return future
 
     def stop(self):
         """Stop the event loop as soon as reasonable.
