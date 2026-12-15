@@ -20,8 +20,8 @@ export type {
 } from "generated/pyproxy";
 export type { PythonError } from "generated/error_handling";
 // These need to be imported for their side effects at startup
-import "generated/js2python";
-import "generated/python2js_buffer";
+import "core/js2python";
+import "core/python2js_buffer";
 
 export type { TypedArray } from "./types";
 

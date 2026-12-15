@@ -38,6 +38,10 @@ declare global {
   // export const stackAlloc: (sz: number) => number; => removed due to duplicate with @types/emscripten
   // export const stackSave: () => number; => removed due to duplicate with @types/emscripten
   // export const stackRestore: (ptr: number) => void; => removed due to duplicate with @types/emscripten
+  export const HEAP8: Int8Array;
+  export const HEAPU8: Uint8Array;
+  export const HEAPU16: Uint16Array;
+  export const HEAP32: Int32Array;
   export const HEAPU32: Uint32Array;
 }
 
@@ -49,9 +53,6 @@ declare global {
   // _hiwire_new, _hiwire_intern, _hiwire_num_refs, _hiwire_get,
   // _hiwire_incref, _hiwire_decref, and _hiwire_pop
   //
-  // _PyUnicode_New,
-  // __PyLong_FromByteArray, _PyLong_FromDouble, _PyFloat_FromDouble,
-  // _PyList_New, _PyDict_New, _PyDict_SetItem, _PySet_New, _PySet_Add
   // _PyEval_SaveThread, _PyEval_RestoreThread,
   //   _PyErr_CheckSignals, _PyErr_SetString
   export const _malloc: (sz: number) => number;
@@ -70,13 +71,48 @@ declare global {
   export const _PyGILState_Check: () => number;
   export const __PyErr_CheckSignals: () => number;
   export const _PyErr_SetRaisedException: (ptr: number) => void;
+  export const _PyUnicode_New: (size: number, maxchar: number) => number;
+  export const __PyLong_FromByteArray: (
+    bytes: number,
+    n: number,
+    little_endian: boolean,
+    is_signed: boolean,
+  ) => number;
+  export const _PyLong_FromDouble: (v: number) => number;
+  export const _PyFloat_FromDouble: (v: number) => number;
+  export const _PyList_New: (size: number) => number;
+  export const _PyList_SetItem: (
+    list: number,
+    index: number,
+    item: number,
+  ) => number;
+  export const _PyDict_New: () => number;
+  export const _PyDict_SetItem: (
+    dict: number,
+    key: number,
+    value: number,
+  ) => number;
+  export const _PySet_New: (iterable: number) => number;
+  export const _PySet_Add: (set: number, key: number) => number;
 }
 
 // Our own functions we use from JavaScript. These all need to be labeled with
 // EMSCRIPTEN_KEEPALIVE
 declare global {
-  // also: _JsString_FromId, _wrap_exception, _PyUnicode_Data, __js2python_none,
-  // __js2python_true, __js2python_false, __js2python_pyproxy, _JsBuffer_CopyIntoMemoryView
+  // also: _JsString_FromId, _wrap_exception
+  export const _PyUnicode_Data: (obj: number) => number;
+  export const __js2python_none: () => number;
+  export const __js2python_null: () => number;
+  export const __js2python_true: () => number;
+  export const __js2python_false: () => number;
+  export const __js2python_pyproxy: (ptr: number) => number;
+  export const __js2python_bigint: (ptr: number) => number;
+  export const _JsBuffer_CopyIntoMemoryView: (
+    buf: ArrayBuffer | ArrayBufferView,
+    byteLength: number,
+    format: number,
+    itemsize: number,
+  ) => number;
   export const _check_gil: () => void;
   export const _dump_traceback: () => void;
   export const _pythonexc2js: () => void;
@@ -337,17 +373,46 @@ export interface PyodideModule extends PythonModule {
   _compat_to_string_repr: number;
   _compat_null_to_none: number;
   _compat_dict_to_literalmap: number;
+  // Defined in js2python.ts
   js2python_convert: (
     obj: any,
     options: {
-      depth?: number;
+      depth: number;
       defaultConverter?: (
         value: any,
-        converter: (value: any) => any,
-        cacheConversion: (input: any, output: any) => void,
+        converter: (value: any) => PyProxy,
+        cacheConversion: (input: any, output: PyProxy) => void,
       ) => any;
     },
+  ) => number;
+  js2python_convertImmutable: (value: any) => number | undefined;
+  // Defined in python2js_buffer.ts
+  processBufferFormatString: (
+    formatStr: string,
+    errorMessage?: string,
+  ) => [new (buffer: ArrayBuffer) => ArrayBufferView, boolean];
+  _python2js_buffer_recursive: (
+    ptr: number,
+    curdim: number,
+    bufferData: any,
   ) => any;
+  get_converter: (
+    format: number,
+    itemsize: number,
+  ) => (buff: ArrayBuffer) => any;
+  // Defined in pyproxy.ts. Only the fields used outside of pyproxy.ts are
+  // listed in the return type.
+  PyProxy_getAttrs: (obj: PyProxy) => {
+    shared: { ptr: number };
+    props: { roundtrip: boolean };
+  };
+  PyProxy_getPtr: (obj: PyProxy) => number;
+  pyproxy_new: (ptr: number, options?: object) => PyProxy;
+  pyproxy_destroy: (
+    proxy: PyProxy,
+    destroyed_msg: string,
+    destroy_roundtrip: boolean,
+  ) => void;
   _PropagatePythonError: typeof Error;
   __hiwire_get(a: number): any;
   __hiwire_set(a: number, b: any): void;
@@ -497,6 +562,11 @@ export interface API {
   ) => void;
 
   getTypeTag: (o: any) => string;
+  /**
+   * Defined in jslib.c. Returns a pointer to the format string, the item size
+   * (0 if `obj` isn't a supported buffer) and whether the type is checked.
+   */
+  get_buffer_datatype: (obj: any) => [number, number, boolean];
   inTestHoist?: boolean;
   on_fatal?: (e: any) => void;
   on_exit?: (e: any) => void;

@@ -1,6 +1,44 @@
+/**
+ * Conversion from JavaScript to Python, used by `toPy` and by the C code in
+ * js2python.c.
+ *
+ * @private
+ */
+import type { PyProxy } from "generated/pyproxy";
 import { _PropagatePythonError as PropagateError } from "generated/error_handling";
+import {
+  HEAP_INDEX_8,
+  HEAP_INDEX_16,
+  HEAP_INDEX_32,
+  ASSIGN_U32,
+} from "./jsmemops";
 
-function js2python_string_ucs4(value) {
+// Defined in pre.js
+declare function getTypeTag(x: any): string;
+
+/** A `PyObject*`. 0 means NULL. */
+type PyObjectPtr = number;
+
+type DefaultConverter = (
+  value: any,
+  converter: (value: any) => PyProxy,
+  cacheConversion: (input: any, output: PyProxy) => void,
+) => any;
+
+type ConversionContext = {
+  /** JavaScript objects already converted, to handle shared references and cycles. */
+  cache: Map<any, PyObjectPtr>;
+  /** Python strings for the keys of objects. */
+  keyCache: Map<string, PyObjectPtr>;
+  depth: number;
+  defaultConverter?: DefaultConverter;
+  /** First argument for defaultConverter */
+  converter: (value: any) => PyProxy;
+  /** Second argument for defaultConverter */
+  cacheConversion: (input: any, output: PyProxy) => void;
+};
+
+function js2python_string_ucs4(value: string): PyObjectPtr {
   // codePointAt combines a surrogate pair into a single code point and
   // returns lone surrogates as their bare code-unit value.
   const length = value.length;
@@ -8,7 +46,7 @@ function js2python_string_ucs4(value) {
   for (let i = 0; i < length; i++) {
     // If the code point is above 0xffff,
     // it is part of a surrogate pair and we need to increment i to skip the next code unit
-    if (value.codePointAt(i) > 0xffff) {
+    if (value.codePointAt(i)! > 0xffff) {
       i++;
     }
     num_code_points++;
@@ -29,7 +67,7 @@ function js2python_string_ucs4(value) {
 // 0xFFFF. Lone surrogates are kept as their bare code-unit value.
 // See:
 // https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/charCodeAt
-function js2python_string_max_code_unit(value, length) {
+function js2python_string_max_code_unit(value: string, length: number): number {
   let max_code_unit = 0;
   for (let i = 0; i < length; i++) {
     const unit = value.charCodeAt(i);
@@ -50,7 +88,11 @@ function js2python_string_max_code_unit(value, length) {
 // When they were all in js2python_string,
 // V8 sometimes produced much slower code for them after a deoptimization
 // triggered by memory growth.
-function js2python_string_copy_ucs1(value, ptr, length) {
+function js2python_string_copy_ucs1(
+  value: string,
+  ptr: number,
+  length: number,
+): void {
   const heap = HEAPU8;
   const base = HEAP_INDEX_8(ptr);
   for (let i = 0; i < length; i++) {
@@ -58,7 +100,11 @@ function js2python_string_copy_ucs1(value, ptr, length) {
   }
 }
 
-function js2python_string_copy_ucs2(value, ptr, length) {
+function js2python_string_copy_ucs2(
+  value: string,
+  ptr: number,
+  length: number,
+): void {
   const heap = HEAPU16;
   const base = HEAP_INDEX_16(ptr);
   for (let i = 0; i < length; i++) {
@@ -66,11 +112,15 @@ function js2python_string_copy_ucs2(value, ptr, length) {
   }
 }
 
-function js2python_string_copy_ucs4(value, ptr, length) {
+function js2python_string_copy_ucs4(
+  value: string,
+  ptr: number,
+  length: number,
+): void {
   const heap = HEAPU32;
   const base = HEAP_INDEX_32(ptr);
   for (let i = 0, j = 0; i < length; i++, j++) {
-    const code_point = value.codePointAt(i);
+    const code_point = value.codePointAt(i)!;
     if (code_point > 0xffff) {
       i++;
     }
@@ -78,7 +128,7 @@ function js2python_string_copy_ucs4(value, ptr, length) {
   }
 }
 
-function js2python_string(value) {
+function js2python_string(value: string): PyObjectPtr {
   // The general idea here is to allocate a Python string and then
   // have JavaScript write directly into its buffer. We first need
   // to determine if it needs to be a 1-, 2- or 4-byte string, since
@@ -109,7 +159,7 @@ function js2python_string(value) {
   return result;
 }
 
-function js2python_bigint(value) {
+function js2python_bigint(value: bigint): PyObjectPtr {
   let value_orig = value;
   let length = 0;
   if (value < 0) {
@@ -149,7 +199,9 @@ function js2python_bigint(value) {
  * we throw a PropagateError to propagate the error out to C. This causes
  * special handling in the EM_JS wrapper.
  */
-function js2python_convertImmutable(value) {
+function js2python_convertImmutable(
+  value: any,
+): PyObjectPtr | undefined {
   let result = js2python_convertImmutableInner(value);
   if (result === 0) {
     throw new PropagateError();
@@ -166,7 +218,7 @@ Module.js2python_convertImmutable = js2python_convertImmutable;
  * If we return 0 it means we tried to convert but an error occurred, if we
  * return undefined, no conversion was attempted.
  */
-function js2python_convertImmutableInner(value) {
+function js2python_convertImmutableInner(value: any): PyObjectPtr | undefined {
   let type = typeof value;
   if (type === "string") {
     return js2python_string(value);
@@ -197,7 +249,10 @@ function js2python_convertImmutableInner(value) {
   return undefined;
 }
 
-function js2python_convertList(obj, context) {
+function js2python_convertList(
+  obj: ArrayLike<any>,
+  context: ConversionContext,
+): PyObjectPtr {
   let list = _PyList_New(obj.length);
   if (list === 0) {
     return 0;
@@ -220,13 +275,17 @@ function js2python_convertList(obj, context) {
   return list;
 }
 
-function js2python_convertMap(obj, entries, context) {
+function js2python_convertMap(
+  obj: Map<any, any>,
+  entries: Iterable<[any, any]>,
+  context: ConversionContext,
+): PyObjectPtr {
   let dict = _PyDict_New();
   if (dict === 0) {
     return 0;
   }
-  let key_py = 0;
-  let value_py = 0;
+  let key_py: PyObjectPtr | undefined = 0;
+  let value_py: PyObjectPtr = 0;
   try {
     context.cache.set(obj, dict);
     for (let [key_js, value_js] of entries) {
@@ -249,7 +308,8 @@ function js2python_convertMap(obj, entries, context) {
       value_py = 0;
     }
   } catch (e) {
-    _Py_DecRef(key_py);
+    // key_py is undefined if the key couldn't be converted.
+    _Py_DecRef(key_py ?? 0);
     _Py_DecRef(value_py);
     _Py_DecRef(dict);
     throw e;
@@ -261,12 +321,15 @@ function js2python_convertMap(obj, entries, context) {
  * Like js2python_convertMap, but for plain objects. Iterating over Object.keys()
  * instead of Object.entries() avoids allocating an array for each entry.
  */
-function js2python_convertObject(obj, context) {
+function js2python_convertObject(
+  obj: { [key: string]: any },
+  context: ConversionContext,
+): PyObjectPtr {
   let dict = _PyDict_New();
   if (dict === 0) {
     return 0;
   }
-  let value_py = 0;
+  let value_py: PyObjectPtr = 0;
   try {
     context.cache.set(obj, dict);
     for (const key_js of Object.keys(obj)) {
@@ -293,12 +356,15 @@ function js2python_convertObject(obj, context) {
   return dict;
 }
 
-function js2python_convertSet(obj, context) {
+function js2python_convertSet(
+  obj: Set<any>,
+  context: ConversionContext,
+): PyObjectPtr {
   let set = _PySet_New(0);
   if (set === 0) {
     return 0;
   }
-  let key_py = 0;
+  let key_py: PyObjectPtr | undefined = 0;
   try {
     context.cache.set(obj, set);
     for (let key_js of obj) {
@@ -318,14 +384,15 @@ function js2python_convertSet(obj, context) {
       key_py = 0;
     }
   } catch (e) {
-    _Py_DecRef(key_py);
+    // key_py is undefined if the key couldn't be converted.
+    _Py_DecRef(key_py ?? 0);
     _Py_DecRef(set);
     throw e;
   }
   return set;
 }
 
-function checkBoolIntCollision(obj, ty) {
+function checkBoolIntCollision(obj: Map<any, any> | Set<any>, ty: string) {
   if (obj.has(1) && obj.has(true)) {
     throw new Error(
       `Cannot faithfully convert ${ty} into Python since it ` +
@@ -346,7 +413,10 @@ function checkBoolIntCollision(obj, ty) {
  * should only be used on values for which js2python_convertImmutable
  * returned `undefined`.
  */
-function js2python_convertOther(value, context) {
+function js2python_convertOther(
+  value: any,
+  context: ConversionContext,
+): PyObjectPtr | undefined {
   let typeTag = getTypeTag(value);
   if (
     Array.isArray(value) ||
@@ -386,7 +456,10 @@ function js2python_convertOther(value, context) {
 /**
  * Convert a JavaScript object to Python to a given depth.
  */
-function js2python_convert_with_context(value, context) {
+function js2python_convert_with_context(
+  value: any,
+  context: ConversionContext,
+): PyObjectPtr {
   let result = js2python_convertImmutable(value);
   if (result !== undefined) {
     return result;
@@ -429,14 +502,18 @@ function js2python_convert_with_context(value, context) {
 /**
  * Convert a JavaScript object to Python to a given depth.
  */
-function js2python_convert(val, { depth, defaultConverter }) {
-  let context = {
+function js2python_convert(
+  val: any,
+  {
+    depth,
+    defaultConverter,
+  }: { depth: number; defaultConverter?: DefaultConverter },
+): PyObjectPtr {
+  let context: ConversionContext = {
     cache: new Map(),
-    // Python strings for the keys of objects.
     keyCache: new Map(),
     depth,
     defaultConverter,
-    // arguments for defaultConverter
     converter: (x) =>
       Module.pyproxy_new(js2python_convert_with_context(x, context)),
     cacheConversion(input, output) {

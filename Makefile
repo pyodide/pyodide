@@ -156,8 +156,9 @@ src/js/generated/_pyodide.out.js:            \
 		src/js/vendor/*/*                    \
 		src/core/error_handling.ts           \
 		src/js/generated/pyproxy.ts          \
-		src/js/generated/python2js_buffer.js \
-		src/js/generated/js2python.js        \
+		src/core/jsmemops.ts                 \
+		src/core/python2js_buffer.ts         \
+		src/core/js2python.ts                \
 		node_modules/.installed
 	cd src/js && npm run build-inner && cd -
 
@@ -220,8 +221,6 @@ endef
 
 
 $(eval $(call preprocess-js,pyproxy.ts))
-$(eval $(call preprocess-js,python2js_buffer.js))
-$(eval $(call preprocess-js,js2python.js))
 
 pyodide_build .pyodide_build_installed:
 	pip install -e ./pyodide-build

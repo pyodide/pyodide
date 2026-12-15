@@ -30,7 +30,7 @@ EM_JS_VAL(JsVal, _python2js_buffer_inner, (
   Py_ssize_t* strides,
   Py_ssize_t* suboffsets
 ), {
-  // get_converter and _python2js_buffer_recursive defined in python2js_buffer.js
+  // get_converter and _python2js_buffer_recursive defined in python2js_buffer.ts
   let converter = Module.get_converter(format, itemsize);
   return Module._python2js_buffer_recursive(buf, 0, {
     ndim,
@@ -49,7 +49,7 @@ EM_JS_VAL(JsVal, _python2js_buffer_inner, (
  * exact memory layout of Py_buffer, we need to do this in C. After pulling the
  * data out we call into the EM_JS helper _python2js_buffer_inner, which sets up
  * the base case for the recursion and then calls the main js function
- * _python2js_buffer_recursive (defined in python2js_buffer.js).
+ * _python2js_buffer_recursive (defined in python2js_buffer.ts).
  */
 JsVal
 _python2js_buffer(PyObject* x)
