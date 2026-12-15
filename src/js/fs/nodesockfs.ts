@@ -10,11 +10,7 @@
  *     go through NodeSockFS directly.
  */
 
-import {
-  init as initWinterCGSockets,
-  connect,
-  Socket as WinterCGSocket,
-} from "./wintercg-sockets";
+import { connect, Socket as WinterCGSocket } from "./wintercg-sockets";
 import type { SocketOptions, ConnectFunc } from "./wintercg-sockets";
 import type { FSStream, FSNode } from "../types";
 import { sleep } from "../scheduler";
@@ -98,10 +94,7 @@ interface NodeSock {
 export async function initializeNodeSockFS(
   connectFunc?: ConnectFunc,
 ): Promise<void> {
-  if (!connectFunc) {
-    await initWinterCGSockets();
-    connectFunc = connect;
-  }
+  connectFunc ??= connect;
 
   const module = Module;
   const FS = module.FS;

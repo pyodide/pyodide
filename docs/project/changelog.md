@@ -19,13 +19,9 @@ myst:
 
 ### General
 
-- {{ Breaking }} Removed support for JSPI with Node 20. This support used an
-  early version of the JSPI proposal. Node 20 is end of life since March 2026.
-  {pr}`6465`
-
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
-  119, Safari 17.4, and Node.js 22.
-  {pr}`6637`
+  119, Safari 17.4, and Node.js 22.3.
+  {pr}`6465` {pr}`6637` {pr}`6658`
 
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the

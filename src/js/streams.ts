@@ -2,12 +2,12 @@ import { RUNTIME_ENV } from "./environments.js";
 import "./constants";
 
 import type { FSStream, FSStreamOpsGen, TtyOps } from "./types";
-const fs: typeof import("node:fs") = RUNTIME_ENV.IN_NODE
-  ? require("node:fs")
-  : undefined;
-const tty: typeof import("node:tty") = RUNTIME_ENV.IN_NODE
-  ? require("node:tty")
-  : undefined;
+let fs: typeof import("node:fs");
+let tty: typeof import("node:tty");
+if (RUNTIME_ENV.IN_NODE) {
+  fs = process.getBuiltinModule("node:fs");
+  tty = process.getBuiltinModule("node:tty");
+}
 
 /**
  * Check whether a Node stream is backed by a file descriptor. This is not the
