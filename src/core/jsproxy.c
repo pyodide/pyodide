@@ -3787,13 +3787,13 @@ static PyObject*
 JsProxy_create_subtype(int flags)
 {
   // Make sure these stack allocations are large enough to fit!
-  PyType_Slot slots[20];
+  PyType_Slot slots[48];
   int cur_slot = 0;
-  PyMethodDef methods[50];
+  PyMethodDef methods[64];
   int cur_method = 0;
-  PyMemberDef members[5];
+  PyMemberDef members[8];
   int cur_member = 0;
-  PyGetSetDef getsets[5];
+  PyGetSetDef getsets[8];
   int cur_getset = 0;
 
   methods[cur_method++] = JsProxy_bind_sig_MethodDef;
@@ -4418,6 +4418,12 @@ JsProxy_create_objmap(JsVal object, int flags)
 {
   bool is_py_json = !!(flags & OBJMAP_PY_JSON);
   int typeflags = JsProxy_compute_typeflags(object, is_py_json);
+  if (typeflags == -1) {
+    fail_test();
+    PyErr_SetString(internal_error,
+                    "Internal error occurred in JsProxy_compute_typeflags");
+    return NULL;
+  }
   if ((flags & OBJMAP_HEREDITARY) && INCLUDE_OBJMAP_METHODS(typeflags)) {
     typeflags |= IS_OBJECT_MAP;
   }

@@ -146,6 +146,10 @@ myst:
   `constructor`.
   {pr}`6566`
 
+- {{ Fix }} Fixed a stack buffer overflow in `JsProxy` subtype creation when
+  wrapping JavaScript objects that combine many traits (such as `Array`,
+  iterator, map-like, thenable, and error properties).
+  {pr}`6650`
 - {{ Fix }} Calling `throw()` on a JavaScript iterator obtained from a
   `PyProxy` iterable no longer triggers a fatal error and now propagates the
   thrown error to the caller while cleaning up the underlying Python iterator.
