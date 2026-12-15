@@ -673,6 +673,9 @@ class LegacyReader {
   }
 
   read(buffer: Uint8Array): number {
+    if (buffer.length === 0) {
+      return 0;
+    }
     if (this.insertEOF) {
       this.insertEOF = false;
       return 0;
@@ -684,6 +687,9 @@ class LegacyReader {
         buffer[0] = val;
         buffer = buffer.subarray(1);
         bytesRead++;
+        if (buffer.length === 0) {
+          return bytesRead;
+        }
         continue;
       }
       let lastwritten;

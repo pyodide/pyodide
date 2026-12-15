@@ -112,11 +112,11 @@ $(CPYTHONINSTALL)/.installed-pyodide: $(CPYTHONINSTALL)/include/pyodide/.install
 	touch $@
 
 dist/pyodide.asm.mjs: \
-	dist \
 	src/core/main.o  \
 	$(wildcard src/py/lib/*.py) \
 	$(CPYTHONLIB) \
-	$(CPYTHONINSTALL)/.installed-pyodide
+	$(CPYTHONINSTALL)/.installed-pyodide \
+	| dist
 
 	@date +"[%F %T] Building pyodide.asm.mjs..."
    # TODO(ryanking13): Link libgl to a side module not to the main module.
@@ -151,7 +151,10 @@ node_modules/.installed: src/js/package.json src/js/package-lock.json
 src/js/generated/_pyodide.out.js:            \
 		src/js/*.ts                          \
 		src/js/common/*                      \
+		src/js/fs/*                          \
 		src/js/vendor/*                      \
+		src/js/vendor/*/*                    \
+		src/core/error_handling.ts           \
 		src/js/generated/pyproxy.ts          \
 		src/js/generated/python2js_buffer.js \
 		src/js/generated/js2python.js        \
@@ -165,6 +168,8 @@ dist/pyodide.js:                             \
 		src/js/compat.ts                     \
 		src/js/emscripten-settings.ts        \
 		src/js/version.ts                    \
+		src/js/fs/opfs.ts                    \
+		src/core/jsverror.ts                 \
 		src/core/jsverror.wasm
 	cd src/js && npm run build
 

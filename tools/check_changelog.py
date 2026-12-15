@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 
-# Check that every changelog entry added since BASE has a {pr} or {issue}
-# reference. Existing entries are not checked because some of them predate
-# this convention.
+# Check that every changelog entry added since BASE has a {pr} reference.
+# Existing entries are not checked because some of them predate this convention.
 # Usage:
 #   check_changelog.py BASE [changelog]
 # e.g.
@@ -20,7 +19,7 @@ CHANGELOG = Path("docs/project/changelog.md")
 # A top-level entry starts with "- " at column 0 and runs until the next
 # top-level entry or heading.
 ENTRY_START = re.compile(r"^(?=- |#)", re.M)
-REFERENCE = re.compile(r"\{(pr|issue)\}`\d+`")
+REFERENCE = re.compile(r"\{pr\}`\d+`")
 
 
 def get_entries(text: str) -> list[str]:
@@ -29,7 +28,7 @@ def get_entries(text: str) -> list[str]:
 
 
 def find_missing_references(base_text: str, text: str) -> list[str]:
-    """Return the entries not in base_text that have no {pr} or {issue} reference."""
+    """Return the entries not in base_text that have no {pr} reference."""
     base_entries = set(get_entries(base_text))
     return [
         e
@@ -40,7 +39,7 @@ def find_missing_references(base_text: str, text: str) -> list[str]:
 
 def main() -> int:
     parser = argparse.ArgumentParser(
-        description="Check that new changelog entries have a {pr} or {issue} reference"
+        description="Check that new changelog entries have a {pr} reference"
     )
     parser.add_argument("base", help="git revision to compare against")
     parser.add_argument("changelog", nargs="?", type=Path, default=CHANGELOG)
@@ -57,10 +56,7 @@ def main() -> int:
 
     missing = find_missing_references(base_text, text)
     for entry in missing:
-        print(
-            f"::error file={args.changelog}::"
-            f"Missing {{pr}} or {{issue}} reference: {entry[:80]}"
-        )
+        print(f"::error file={args.changelog}::Missing {{pr}} reference: {entry[:80]}")
     return 1 if missing else 0
 
 

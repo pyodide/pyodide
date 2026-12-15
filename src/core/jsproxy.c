@@ -3047,7 +3047,7 @@ JsObjMap_length(PyObject* self)
 
 // A helper method for JsObjMap_subscript.
 EM_JS_VAL(JsVal, JsObjMap_subscript_js, (JsVal obj, JsVal key), {
-  if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+  if (!Object.hasOwn(obj, key)) {
     return Module.error;
   }
   return obj[key];
@@ -3087,7 +3087,7 @@ JsObjMap_ass_subscript_js,
 (JsVal obj, JsVal key, JsVal value),
 {
   if(value === Module.error) {
-    if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+    if (!Object.hasOwn(obj, key)) {
       return -1;
     }
     delete obj[key];
@@ -3130,7 +3130,7 @@ JsObjMap_ass_subscript(PyObject* self, PyObject* pykey, PyObject* pyvalue)
 }
 
 EM_JS_NUM(int, JsObjMap_contains_js, (JsVal obj, JsVal key), {
-  return Object.prototype.hasOwnProperty.call(obj, key);
+  return Object.hasOwn(obj, key);
 });
 
 static int
@@ -3787,13 +3787,13 @@ static PyObject*
 JsProxy_create_subtype(int flags)
 {
   // Make sure these stack allocations are large enough to fit!
-  PyType_Slot slots[20];
+  PyType_Slot slots[48];
   int cur_slot = 0;
-  PyMethodDef methods[50];
+  PyMethodDef methods[64];
   int cur_method = 0;
-  PyMemberDef members[5];
+  PyMemberDef members[8];
   int cur_member = 0;
-  PyGetSetDef getsets[5];
+  PyGetSetDef getsets[8];
   int cur_getset = 0;
 
   methods[cur_method++] = JsProxy_bind_sig_MethodDef;
@@ -4315,12 +4315,19 @@ EM_JS_NUM(int, JsProxy_compute_typeflags, (JsVal obj, bool is_py_json), {
    *
    * Firefox respects this and has DOMException.stack. But Safari and Chrome do
    * not. Hence the special check here for DOMException.
+   *
+   * Native errors may also lack a stack. Safari doesn't define
+   * Error.prototype.stack and only adds an own stack property when the error
+   * is created with JavaScript frames on the stack, so e.g. the TypeError that
+   * a failed fetch() rejects with has no stack. Native errors always have the
+   * "[object Error]" type tag, so we accept that too.
    */
   SET_FLAG_IF(
     IS_ERROR,
     hasProperty(obj, "name") &&
       hasProperty(obj, "message") &&
-      (hasProperty(obj, "stack") || constructorName === "DOMException") &&
+      (hasProperty(obj, "stack") || typeTag === "[object Error]" ||
+       constructorName === "DOMException") &&
       !(type_flags & (IS_CALLABLE | IS_BUFFER))
   );
 
@@ -4411,6 +4418,12 @@ JsProxy_create_objmap(JsVal object, int flags)
 {
   bool is_py_json = !!(flags & OBJMAP_PY_JSON);
   int typeflags = JsProxy_compute_typeflags(object, is_py_json);
+  if (typeflags == -1) {
+    fail_test();
+    PyErr_SetString(internal_error,
+                    "Internal error occurred in JsProxy_compute_typeflags");
+    return NULL;
+  }
   if ((flags & OBJMAP_HEREDITARY) && INCLUDE_OBJMAP_METHODS(typeflags)) {
     typeflags |= IS_OBJECT_MAP;
   }
