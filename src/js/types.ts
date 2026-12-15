@@ -5,7 +5,7 @@ import { type PyodideConfigWithDefaults } from "./pyodide";
 import { type InFuncType } from "./streams";
 import { type RuntimeEnv } from "./environments";
 import type { initializeNodeSockFS } from "./fs/nodesockfs";
-import { SnapshotConfig } from "./snapshot";
+import { HiwireState, SnapshotConfig } from "./snapshot";
 import { PackageManager } from "./load-package";
 /**
  * @docgroup pyodide.ffi
@@ -560,7 +560,7 @@ export interface API {
   os: PyProxy;
 
   restoreSnapshot(snapshot: Uint8Array): SnapshotConfig;
-  serializeHiwireState(serializer?: (obj: any) => any): SnapshotConfig;
+  serializeHiwireState(serializer?: (obj: any) => any): HiwireState;
   makeSnapshot(serializer?: (obj: any) => any): Uint8Array;
   saveSnapshot(): Uint8Array;
   getExpectedKeys(): any[];
