@@ -38,7 +38,11 @@ def selenium_standalone_micropip(selenium_standalone_refresh):
     selenium_standalone_refresh.run_js(
         """
         await pyodide.loadPackage("micropip");
-        pyodide.runPython("import micropip");
+        pyodide.runPython(`
+            import micropip
+            # Creates long-lived proxies for the loadPackage callbacks
+            import micropip._compat._compat_in_pyodide
+        `);
         """
     )
     yield selenium_standalone_refresh
