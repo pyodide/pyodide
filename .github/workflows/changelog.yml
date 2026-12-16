@@ -2,8 +2,9 @@ name: changelog
 
 on:
   pull_request:
-    paths:
-      - docs/project/changelog.md
+    # labeled/unlabeled so that adding or removing the skip-changelog label
+    # re-runs the check.
+    types: [opened, synchronize, reopened, labeled, unlabeled]
 
 concurrency:
   group: changelog-${{ github.head_ref || github.ref }}
@@ -12,8 +13,8 @@ concurrency:
 permissions: {}
 
 jobs:
-  check-references:
-    name: Check changelog references
+  check-changelog:
+    name: Check changelog
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -23,5 +24,13 @@ jobs:
           # HEAD is the merge commit of the PR, and HEAD^1 is the base branch.
           fetch-depth: 2
           persist-credentials: false
-      - name: Check that new entries have a {pr} reference
-        run: python3 tools/check_changelog.py HEAD^1
+      - name: Check changelog entries
+        env:
+          SKIP_CHANGELOG: ${{ contains(github.event.pull_request.labels.*.name, 'skip-changelog') }}
+        run: |
+          if [ "$SKIP_CHANGELOG" = "true" ]; then
+            echo "skip-changelog label present, requiring no changelog entry"
+            python3 tools/check_changelog.py --forbid-entry HEAD^1
+          else
+            python3 tools/check_changelog.py --require-entry HEAD^1
+          fi
