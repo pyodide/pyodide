@@ -89,6 +89,10 @@ If a change is not user-facing (e.g. CI, tests, or refactoring), a maintainer
 can apply the `skip-changelog` label to the pull request instead. Pull requests
 with this label must not add or modify any changelog entries.
 
+Maintainers making pull requests that only edit the changelog (e.g. fixing or
+reorganizing existing entries) can apply the `modify-changelog` label to skip
+the changelog check entirely.
+
 ## Bugs & Issues
 
 We use [Github Issues](https://github.com/pyodide/pyodide/issues) for
