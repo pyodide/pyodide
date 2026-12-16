@@ -1730,6 +1730,86 @@ def test_array_extend(selenium_module_scope, l1, l2):
 
 
 @run_in_pyodide
+def test_array_extend_non_iterable(selenium_module_scope):
+    import pytest
+
+    from pyodide.code import run_js
+
+    arr = run_js("[]")
+    with pytest.raises(TypeError, match="not iterable"):
+        arr.extend(42)
+
+    with pytest.raises(TypeError, match="not iterable"):
+        _ = arr + 42
+
+    with pytest.raises(TypeError, match="not iterable"):
+        arr += 42
+
+    assert arr.to_py() == []
+
+
+@run_in_pyodide
+def test_array_extend_refcount(selenium_module_scope):
+    import sys
+
+    import pytest
+
+    from pyodide.code import run_js
+
+    # Non-empty list
+    lst = [1, 2]
+    before = sys.getrefcount(lst)
+    run_js("[]").extend(lst)
+    assert sys.getrefcount(lst) == before
+    _ = run_js("[]") + lst
+    assert sys.getrefcount(lst) == before
+
+    # Empty list
+    empty_lst = []
+    before = sys.getrefcount(empty_lst)
+    run_js("[]").extend(empty_lst)
+    assert sys.getrefcount(empty_lst) == before
+    _ = run_js("[]") + empty_lst
+    assert sys.getrefcount(empty_lst) == before
+
+    # Non-empty tuple
+    tup = (1, 2)
+    before = sys.getrefcount(tup)
+    run_js("[]").extend(tup)
+    assert sys.getrefcount(tup) == before
+    _ = run_js("[]") + tup
+    assert sys.getrefcount(tup) == before
+
+    # Generator / non-list iterable and yielded items
+    item = "unique_jsarray_extend_str_" + str(123456789)
+    gen = (item for _ in range(5))
+    before_item = sys.getrefcount(item)
+    before_gen = sys.getrefcount(gen)
+    run_js("[]").extend(gen)
+    assert sys.getrefcount(gen) == before_gen
+    assert sys.getrefcount(item) == before_item
+
+    # Empty generator
+    empty_gen = (item for _ in range(0))
+    before_gen = sys.getrefcount(empty_gen)
+    run_js("[]").extend(empty_gen)
+    assert sys.getrefcount(empty_gen) == before_gen
+
+    # Generator that raises mid-iteration
+    def failing_gen():
+        yield item
+        raise ValueError("boom")
+
+    fgen = failing_gen()
+    before_item = sys.getrefcount(item)
+    before_gen = sys.getrefcount(fgen)
+    with pytest.raises(ValueError, match="boom"):
+        run_js("[]").extend(fgen)
+    assert sys.getrefcount(fgen) == before_gen
+    assert sys.getrefcount(item) == before_item
+
+
+@run_in_pyodide
 def test_typed_array(selenium):
     from pyodide.code import run_js
 
