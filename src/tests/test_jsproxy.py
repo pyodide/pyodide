@@ -1765,7 +1765,7 @@ def test_array_extend_refcount(selenium_module_scope):
     assert sys.getrefcount(lst) == before
 
     # Empty list
-    empty_lst = []
+    empty_lst: list[int] = []
     before = sys.getrefcount(empty_lst)
     run_js("[]").extend(empty_lst)
     assert sys.getrefcount(empty_lst) == before
