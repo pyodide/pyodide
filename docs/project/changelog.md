@@ -19,6 +19,10 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixes a bug where the fatal error handler would not always call `on_fatal`, when a
+  failure occurred while printing the traceback.
+  {pr}`6614`
+
 - {{ Breaking }} Removed support for JSPI with Node 20. This support used an
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
