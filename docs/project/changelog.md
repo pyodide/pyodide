@@ -36,6 +36,13 @@ myst:
   code that runs later, such as calls from JavaScript.
   {pr}`6633`
 
+- {{ Breaking }} `WebLoop.close()` now closes the event loop instead of being
+  ignored, except on the event loop that Pyodide starts with. A closed loop
+  discards the callbacks it has not run yet and raises
+  `RuntimeError("Event loop is closed")` when asked to schedule new ones. This
+  affects loops made by `asyncio.new_event_loop()` and `asyncio.Runner`.
+  {pr}`6633`
+
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
   119, Safari 17.4, and Node.js 22.3.
   {pr}`6465` {pr}`6637` {pr}`6658`

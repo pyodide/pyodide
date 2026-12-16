@@ -11,6 +11,7 @@
 //  * error flag
 //  * contextvars context
 //  * the running asyncio task and event loop
+//  * the async generator hooks
 //
 // We swap these per-task fields whenever we change tasks. Everything else on
 // the thread state is shared between tasks and is left alone.
@@ -104,6 +105,10 @@ typedef struct
   PyObject* asyncio_running_task;
   // _PyThreadStateImpl.asyncio_running_loop. Strong reference.
   PyObject* asyncio_running_loop;
+  // The hooks set by sys.set_asyncgen_hooks(). Strong references. The event
+  // loop that is running installs these, so they go with the running loop.
+  PyObject* async_gen_firstiter;
+  PyObject* async_gen_finalizer;
 } TaskState;
 
 /**
@@ -149,6 +154,10 @@ save_task_state(PyThreadState* tstate, TaskState* dst)
   dst->current_executor = tstate->current_executor;
   dst->asyncio_running_task = pystate_swap_asyncio_running_task(tstate, NULL);
   dst->asyncio_running_loop = pystate_swap_asyncio_running_loop(tstate, NULL);
+  dst->async_gen_firstiter = tstate->async_gen_firstiter;
+  tstate->async_gen_firstiter = NULL;
+  dst->async_gen_finalizer = tstate->async_gen_finalizer;
+  tstate->async_gen_finalizer = NULL;
 }
 
 /**
@@ -179,6 +188,10 @@ load_task_state(PyThreadState* tstate, TaskState* src)
   assert(old == NULL);
   old = pystate_swap_asyncio_running_loop(tstate, src->asyncio_running_loop);
   assert(old == NULL);
+  assert(tstate->async_gen_firstiter == NULL);
+  tstate->async_gen_firstiter = src->async_gen_firstiter;
+  assert(tstate->async_gen_finalizer == NULL);
+  tstate->async_gen_finalizer = src->async_gen_finalizer;
   memset(src, 0, sizeof(*src));
 }
 
@@ -186,12 +199,11 @@ load_task_state(PyThreadState* tstate, TaskState* src)
  * Set up the thread state for a brand new task. Called right after
  * save_task_state() in enter_promising_task(): the fields we inherit from the
  * caller are still on the thread state and everything else is replaced with a
- * blank slate. Steals a reference to `context`; `running_loop` is borrowed.
+ * blank slate. Steals a reference to `context`; `caller` is the state that
+ * save_task_state() just stashed.
  */
 static void
-init_fresh_task(PyThreadState* tstate,
-                PyObject* context,
-                PyObject* running_loop)
+init_fresh_task(PyThreadState* tstate, PyObject* context, TaskState* caller)
 {
   tstate->context = context;
   tstate->context_ver++;
@@ -207,11 +219,15 @@ init_fresh_task(PyThreadState* tstate,
   tstate->datastack_limit = NULL;
   tstate->current_executor = NULL;
   // asyncio_running_task was set to NULL by save_task_state().
-  // The running loop is inherited from the caller.
-  PyObject* old =
-    pystate_swap_asyncio_running_loop(tstate, Py_XNewRef(running_loop));
+  // The running loop and the async generator hooks are inherited from the
+  // caller. save_task_state() moved them off the thread state so we have to
+  // put them back.
+  PyObject* old = pystate_swap_asyncio_running_loop(
+    tstate, Py_XNewRef(caller->asyncio_running_loop));
   assert(old == NULL);
   (void)old;
+  tstate->async_gen_firstiter = Py_XNewRef(caller->async_gen_firstiter);
+  tstate->async_gen_finalizer = Py_XNewRef(caller->async_gen_finalizer);
 }
 
 /**
@@ -236,6 +252,8 @@ cleanup_task(PyThreadState* tstate)
   tstate->datastack_limit = NULL;
   Py_XDECREF(pystate_swap_asyncio_running_task(tstate, NULL));
   Py_XDECREF(pystate_swap_asyncio_running_loop(tstate, NULL));
+  Py_CLEAR(tstate->async_gen_firstiter);
+  Py_CLEAR(tstate->async_gen_finalizer);
 }
 
 /**
@@ -264,7 +282,7 @@ enter_promising_task(void)
   }
   PyThreadState* tstate = PyThreadState_Get();
   save_task_state(tstate, &outer);
-  init_fresh_task(tstate, context, outer.asyncio_running_loop);
+  init_fresh_task(tstate, context, &outer);
   in_task = true;
   return 0;
 }

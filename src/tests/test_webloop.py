@@ -824,3 +824,137 @@ async def test_create_task_eager_start(selenium):
     # An eager task starts running in create_task
     assert started == [True]
     assert await task == 7
+
+
+def test_cannot_block_does_not_run_coroutine(selenium):
+    """If run_until_complete(), asyncio.run() or asyncio.Runner.run() cannot
+    block, they raise and do not leave the coroutine running in the background.
+
+    A synchronous call from JavaScript can never stack switch, so this covers
+    runtimes with and without JSPI.
+    """
+    result = selenium.run_js(
+        """
+        pyodide.runPython(`
+            import asyncio
+
+            ran = []
+            raised = []
+            coros = []
+
+            async def main(name):
+                ran.append(name)
+
+            def attempt(name, f):
+                coro = main(name)
+                coros.append(coro)
+                try:
+                    f(coro)
+                except RuntimeError:
+                    raised.append(name)
+
+            attempt(
+                "run_until_complete",
+                lambda coro: asyncio.get_event_loop().run_until_complete(coro),
+            )
+            attempt("run", lambda coro: asyncio.run(coro))
+            attempt(
+                "run with loop_factory",
+                lambda coro: asyncio.run(coro, loop_factory=asyncio.new_event_loop),
+            )
+            attempt("Runner.run", lambda coro: asyncio.Runner().run(coro))
+        `);
+        await sleep(50);
+        const res = pyodide.runPython(`
+            # Avoid "coroutine was never awaited" warnings
+            for coro in coros:
+                coro.close()
+            [ran, raised]
+        `);
+        const result = res.toJs();
+        res.destroy();
+        return result;
+        """
+    )
+    assert result == [
+        [],
+        ["run_until_complete", "run", "run with loop_factory", "Runner.run"],
+    ]
+
+
+def test_callback_restores_running_loop(selenium):
+    """A loop is the running loop and has its async generator hooks installed
+    only while it runs a callback. Afterwards the main loop is back in place."""
+    result = selenium.run_js(
+        """
+        pyodide.runPython(`
+            import asyncio
+            import sys
+
+            main_loop = asyncio.get_event_loop()
+            other_loop = asyncio.new_event_loop()
+            hooks_before = sys.get_asyncgen_hooks()
+            during = []
+
+            def callback():
+                during.append(asyncio._get_running_loop() is other_loop)
+                during.append(
+                    sys.get_asyncgen_hooks().firstiter
+                    == other_loop._asyncgen_firstiter_hook
+                )
+
+            handle = other_loop.call_soon(callback)
+        `);
+        await sleep(50);
+        const res = pyodide.runPython(`
+            [
+                during,
+                asyncio._get_running_loop() is main_loop,
+                sys.get_asyncgen_hooks() == hooks_before,
+            ]
+        `);
+        const result = res.toJs();
+        res.destroy();
+        return result;
+        """
+    )
+    assert result == [[True, True], True, True]
+
+
+@run_in_pyodide
+async def test_close(selenium):
+    import asyncio
+
+    import pytest
+
+    main_loop = asyncio.get_running_loop()
+    loop = asyncio.new_event_loop()
+    ran = []
+
+    async def coro():
+        ran.append("task")
+
+    assert not loop.is_closed()
+    loop.call_soon(ran.append, "call_soon")
+    loop.call_later(0.01, ran.append, "call_later")
+    loop.close()
+    assert loop.is_closed()
+
+    # A closed loop refuses new work...
+    with pytest.raises(RuntimeError, match="Event loop is closed"):
+        loop.call_soon(ran.append, "call_soon after close")
+    c = coro()
+    with pytest.raises(RuntimeError, match="Event loop is closed"):
+        loop.create_task(c)
+    with pytest.raises(RuntimeError, match="Event loop is closed"):
+        loop.run_until_complete(c)
+    c.close()
+
+    # ...and drops the callbacks that it had not run yet.
+    await asyncio.sleep(0.05)
+    assert ran == []
+
+    # The loop that Pyodide starts with ignores close()
+    main_loop.close()
+    assert not main_loop.is_closed()
+    assert await main_loop.create_task(asyncio.sleep(0, "still running"))

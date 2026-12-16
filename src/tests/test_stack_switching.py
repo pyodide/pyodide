@@ -1004,6 +1004,116 @@ def test_asyncio_runner_interleaved_close(selenium):
 
 
 @requires_jspi
+def test_asyncio_runner_interleaved_asyncgens(selenium):
+    """An async generator is tracked by the loop that iterates it.
+
+    The async generator hooks are part of the per-task state saved when stack
+    switching. They used to be shared, so the loop that started last owned them
+    and a Runner's async generators could end up tracked by another Runner's
+    loop, which meant close() did not close them.
+    """
+    result = selenium.run_js(
+        """
+        pyodide.runPython(`
+            import asyncio
+            from js import sleep as js_sleep
+
+            log = []
+            # Keep the generators alive so they are closed by
+            # shutdown_asyncgens() and not by the garbage collector.
+            agens = []
+
+            async def agen(tag):
+                try:
+                    yield 1
+                    yield 2
+                finally:
+                    log.append(f"{tag} agen closed")
+
+            async def inner(tag, before_ms, after_ms):
+                await js_sleep(before_ms)
+                g = agen(tag)
+                agens.append(g)
+                # Left unfinished, closed by shutdown_asyncgens()
+                await g.__anext__()
+                tracked = g in asyncio.get_running_loop()._asyncgens
+                log.append(f"{tag} agen tracked by own loop {tracked}")
+                await js_sleep(after_ms)
+
+            def call(tag, before_ms, after_ms):
+                with asyncio.Runner() as runner:
+                    runner.run(inner(tag, before_ms, after_ms))
+                log.append(f"{tag} closed")
+        `);
+        const call = pyodide.globals.get("call");
+        try {
+            // Runner 1 makes its async generator after Runner 2's loop has
+            // started, and closes before Runner 2 does.
+            const p1 = call.callPromising(1, 20, 10);
+            await sleep(5);
+            const p2 = call.callPromising(2, 0, 80);
+            await Promise.all([p1, p2]);
+            const log = pyodide.runPython("log");
+            const result = log.toJs();
+            log.destroy();
+            return result;
+        } finally {
+            call.destroy();
+        }
+        """
+    )
+    assert result == [
+        "2 agen tracked by own loop True",
+        "1 agen tracked by own loop True",
+        "1 agen closed",
+        "1 closed",
+        "2 agen closed",
+        "2 closed",
+    ]
+
+
+@requires_jspi
+@run_in_pyodide
+def test_asyncio_runner_closes_loop(selenium):
+    """Once a Runner is closed, its loop stops running callbacks and the main
+    loop is unaffected."""
+    import asyncio
+    import time
+    import warnings
+
+    main_loop = asyncio.get_running_loop()
+    log: list[str] = []
+
+    async def agen():
+        yield 1
+        yield 2
+
+    async def start_agen():
+        g = agen()
+        await g.__anext__()
+        return g
+
+    async def inner():
+        loop = asyncio.get_running_loop()
+        loop.call_later(0.02, log.append, "call_later")
+        return loop
+
+    with asyncio.Runner() as runner:
+        runner_loop = runner.run(inner())
+    assert runner_loop.is_closed()
+    time.sleep(0.1)
+    assert log == []
+
+    # The main loop got its async generator hooks back
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        g = main_loop.run_until_complete(start_agen())
+    assert g in main_loop._asyncgens  # type: ignore[attr-defined]
+    assert g not in runner_loop._asyncgens
+    main_loop.run_until_complete(g.aclose())
+
+
+@requires_jspi
 def test_running_loop_does_not_leak_from_callbacks(selenium):
     """The loop a WebLoop installs while it runs a callback stays inside that
     callback. Code that JavaScript calls afterwards sees the main loop, not the
