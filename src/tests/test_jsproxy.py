@@ -2367,9 +2367,9 @@ def test_gen_send_type_errors(selenium):
         ({next(){ return null; }});
         """
     )
-    with pytest.raises(TypeError, match='Result should have type "object" not "null"'):
+    with pytest.raises(TypeError, match="Result should not be null"):
         g.send(None)
-    with pytest.raises(TypeError, match='Result should have type "object" not "null"'):
+    with pytest.raises(TypeError, match="Result should not be null"):
         next(g)
 
     g = run_js(

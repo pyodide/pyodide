@@ -723,11 +723,11 @@ handle_next_result_js,
 (JsVal res, int* done, char** msg),
 {
   let errmsg;
-  if(res === null) {
-    errmsg = `Result should have type "object" not "null"`;
-  } else if(typeof res !== "object") {
+  if (res === null) {
+    errmsg = `Result should not be null`;
+  } else if (typeof res !== "object") {
     errmsg = `Result should have type "object" not "${typeof res}"`;
-  } else if(typeof res.done === "undefined") {
+  } else if (typeof res.done === "undefined") {
     if (typeof res.then === "function") {
       errmsg = `Result was a promise, use anext() / asend() / athrow() instead.`;
     } else {
@@ -736,7 +736,7 @@ handle_next_result_js,
   }
   if (errmsg) {
     DEREF_U32(msg, 0) = stringToNewUTF8(errmsg);
-    return undefined;
+    return Module.error;
   }
   DEREF_U32(done, 0) = res.done;
   return res.value;
