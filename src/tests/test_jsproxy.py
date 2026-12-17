@@ -2424,7 +2424,8 @@ def test_jsproxy_non_callable_this_union(selenium):
     assert err_arr.as_py_json()[0] == 1
 
     # Callable with bound `this` preserves `this` across bind_sig
-    def fn_sig() -> int: ...
+    def fn_sig() -> int:
+        raise NotImplementedError
 
     holder = run_js("({x: 42, f() { return this.x; }})")
     assert holder.f.bind_sig(fn_sig)() == 42
