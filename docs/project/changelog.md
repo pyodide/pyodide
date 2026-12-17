@@ -125,6 +125,7 @@ myst:
   it wraps. Previously the wrapped socket lost the timeout and reads raised
   `BlockingIOError`, so HTTPS requests made with a timeout, such as
   `urllib.request.urlopen(url, timeout=10)`, failed with Node.js sockets.
+  {pr}`6661`
 
 ### Python / JavaScript type conversions
 
