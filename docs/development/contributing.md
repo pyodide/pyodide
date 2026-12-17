@@ -84,6 +84,15 @@ primarily outline user-visible changes such as new features and deprecations,
 and will exclude things that might otherwise be inconsequential to the end user
 experience, such as infrastructure or refactoring.
 
+CI checks that every pull request adds a changelog entry with a {pr} reference.
+If a change is not user-facing (e.g. CI, tests, or refactoring), a maintainer
+can apply the `skip-changelog` label to the pull request instead. Pull requests
+with this label must not add or modify any changelog entries.
+
+Maintainers making pull requests that only edit the changelog (e.g. fixing or
+reorganizing existing entries) can apply the `modify-changelog` label to skip
+the changelog check entirely.
+
 ## Bugs & Issues
 
 We use [Github Issues](https://github.com/pyodide/pyodide/issues) for

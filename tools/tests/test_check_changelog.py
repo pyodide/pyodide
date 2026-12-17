@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).parents[1]))
-from check_changelog import find_missing_references
+from check_changelog import find_missing_references, find_new_entries
 
 BASE = """\
 # Change Log
@@ -79,3 +79,17 @@ def test_rewrapped_entry_is_not_new():
 def test_release():
     text = BASE.replace("## Unreleased", "## Version 0.2.0")
     assert find_missing_references(BASE, text) == []
+
+
+def test_find_new_entries():
+    text = add_entries(BASE, "- {{ Fix }} New entry.\n  {pr}`1`\n")
+    assert find_new_entries(BASE, text) == ["- {{ Fix }} New entry. {pr}`1`"]
+
+
+def test_no_new_entries():
+    assert find_new_entries(BASE, BASE) == []
+    rewrapped = BASE.replace(
+        "- {{ Fix }} Old entry without a reference.",
+        "- {{ Fix }} Old entry\n  without a reference.",
+    )
+    assert find_new_entries(BASE, rewrapped) == []
