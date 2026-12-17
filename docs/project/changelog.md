@@ -162,6 +162,12 @@ myst:
   which Pyodide assumed were always present.
   {pr}`6645`
 
+- {{ Fix }} Extending or concatenating a JavaScript `Array` proxy from Python
+  (`extend()`, `+`, `+=`) with a non-iterable now raises `TypeError` instead of
+  crashing WebAssembly, and no longer leaks references to the iterable or its
+  yielded elements.
+  {pr}`6660`
+
 ## Version 314.0.8
 
 _November 13, 2026_
