@@ -278,7 +278,7 @@ class WebLoop(asyncio.AbstractEventLoop):
         if not self.is_closed():
             self.call_soon(asyncio.ensure_future, agen.aclose())
 
-    def _install_running_loop(self) -> tuple[Any, Any] | None:
+    def _install_running_loop(self) -> tuple[Any, Any]:
         """Make ourselves the running loop and install our async generator
         hooks.
 
@@ -289,16 +289,19 @@ class WebLoop(asyncio.AbstractEventLoop):
         so we claim both every time we dispatch a handle and hand them back
         afterwards.
 
-        Returns the state to pass to _restore_running_loop(), or None if we
-        were the running loop already.
+        Like in CPython's event loops, the async generator hooks are only
+        installed while the loop is running a callback. Code that is called
+        synchronously from JavaScript sees whatever hooks it set itself.
+
+        Returns the state to pass to _restore_running_loop().
         """
-        old_loop = asyncio._get_running_loop()
-        if old_loop is self:
-            return None
-        old_hooks = sys.get_asyncgen_hooks()
+        state = (asyncio._get_running_loop(), sys.get_asyncgen_hooks())
         asyncio._set_running_loop(self)
-        self._install_asyncgen_hooks()
-        return old_loop, old_hooks
+        sys.set_asyncgen_hooks(
+            firstiter=self._asyncgen_firstiter_hook,
+            finalizer=self._asyncgen_finalizer_hook,
+        )
+        return state
 
     @staticmethod
     def _restore_running_loop(state: tuple[Any, Any]) -> None:
@@ -306,13 +309,6 @@ class WebLoop(asyncio.AbstractEventLoop):
         old_loop, old_hooks = state
         asyncio._set_running_loop(old_loop)
         sys.set_asyncgen_hooks(*old_hooks)
-
-    def _install_asyncgen_hooks(self) -> None:
-        """Install our async generator hooks."""
-        sys.set_asyncgen_hooks(
-            firstiter=self._asyncgen_firstiter_hook,
-            finalizer=self._asyncgen_finalizer_hook,
-        )
 
     async def shutdown_asyncgens(self) -> None:
         """Shutdown all active async generators.
@@ -527,8 +523,7 @@ class WebLoop(asyncio.AbstractEventLoop):
                 else:
                     raise
             finally:
-                if state is not None:
-                    self._restore_running_loop(state)
+                self._restore_running_loop(state)
 
         scheduleCallback(
             create_once_callable(run_handle, _may_syncify=True),
@@ -1227,10 +1222,9 @@ def _initialize_event_loop():
     asyncio.set_event_loop_policy(policy)
     loop = policy.get_event_loop()
     # Outside of the callbacks of other loops, the loop that we start with is
-    # always the running loop and has its async generator hooks installed.
+    # always the running loop.
     loop._ignore_close = True
     asyncio._set_running_loop(loop)
-    loop._install_asyncgen_hooks()
 
 
 __all__ = ["WebLoop", "WebLoopPolicy", "PyodideFuture", "PyodideTask"]

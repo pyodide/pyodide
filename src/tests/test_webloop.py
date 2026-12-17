@@ -884,7 +884,8 @@ def test_cannot_block_does_not_run_coroutine(selenium):
 
 def test_callback_restores_running_loop(selenium):
     """A loop is the running loop and has its async generator hooks installed
-    only while it runs a callback. Afterwards the main loop is back in place."""
+    only while it runs a callback. Afterwards the main loop is back in place
+    and there are no async generator hooks, like before anything ran."""
     result = selenium.run_js(
         """
         pyodide.runPython(`
@@ -896,21 +897,25 @@ def test_callback_restores_running_loop(selenium):
             hooks_before = sys.get_asyncgen_hooks()
             during = []
 
-            def callback():
-                during.append(asyncio._get_running_loop() is other_loop)
+            def callback(loop):
+                during.append(asyncio._get_running_loop() is loop)
                 during.append(
                     sys.get_asyncgen_hooks().firstiter
-                    == other_loop._asyncgen_firstiter_hook
+                    == loop._asyncgen_firstiter_hook
                 )
 
-            handle = other_loop.call_soon(callback)
+            handles = [
+                other_loop.call_soon(callback, other_loop),
+                main_loop.call_soon(callback, main_loop),
+            ]
         `);
         await sleep(50);
         const res = pyodide.runPython(`
             [
                 during,
                 asyncio._get_running_loop() is main_loop,
-                sys.get_asyncgen_hooks() == hooks_before,
+                list(hooks_before),
+                list(sys.get_asyncgen_hooks()),
             ]
         `);
         const result = res.toJs();
@@ -918,7 +923,7 @@ def test_callback_restores_running_loop(selenium):
         return result;
         """
     )
-    assert result == [[True, True], True, True]
+    assert result == [[True, True, True, True], True, [None, None], [None, None]]
 
 
 @run_in_pyodide
