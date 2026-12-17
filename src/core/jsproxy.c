@@ -202,6 +202,13 @@ JsProxy_getflags(PyObject* self)
   return ((JsProxy*)self)->js_type_flags;
 }
 
+static inline JsVal
+JsProxy_get_this(PyObject* self)
+{
+  return (JsProxy_getflags(self) & IS_CALLABLE) ? JsMethod_THIS(self)
+                                                : Jsv_undefined;
+}
+
 #define OBJMAP_HEREDITARY 1
 #define OBJMAP_PY_JSON 2
 
@@ -293,7 +300,7 @@ PyObject*
 JsProxy_bind_sig(PyObject* self, PyObject* sig)
 {
   return JsProxy_create_with_this(
-    JsProxy_VAL(self), JsMethod_THIS(self), sig, JsProxy_is_py_json(self));
+    JsProxy_VAL(self), JsProxy_get_this(self), sig, JsProxy_is_py_json(self));
 }
 
 static PyMethodDef JsProxy_bind_sig_MethodDef = {
@@ -2987,7 +2994,7 @@ JsProxy_as_object_map(PyObject* self,
   FAIL_RETURN_VALUE(NULL);
   int type_flags = IS_OBJECT_MAP;
   PyObject* proxy = JsProxy_create_with_type(
-    type_flags, JsProxy_VAL(self), JsMethod_THIS(self), NULL);
+    type_flags, JsProxy_VAL(self), Jsv_undefined, NULL);
   FAIL_IF_NULL(proxy);
   JsObjMap_HEREDITARY(proxy) = hereditary;
 
@@ -3010,7 +3017,7 @@ JsProxy_as_py_json(PyObject* self, PyObject* _unused)
     flags |= IS_PY_JSON_DICT;
   }
   return JsProxy_create_with_type(
-    flags, JsProxy_VAL(self), JsMethod_THIS(self), NULL);
+    flags, JsProxy_VAL(self), JsProxy_get_this(self), NULL);
 }
 
 static PyMethodDef JsProxy_as_py_json_MethodDef = {
