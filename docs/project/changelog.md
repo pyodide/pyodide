@@ -121,6 +121,11 @@ myst:
   such as instances of a dataclass that defines `__call__`.
   {pr}`6589`
 
+- {{ Fix }} `ssl.SSLContext.wrap_socket()` now keeps the timeout of the socket
+  it wraps. Previously the wrapped socket lost the timeout and reads raised
+  `BlockingIOError`, so HTTPS requests made with a timeout, such as
+  `urllib.request.urlopen(url, timeout=10)`, failed with Node.js sockets.
+
 ### Python / JavaScript type conversions
 
 - {{ Fix }} Fixed a memory leak that could occur when a JavaScript error passed
