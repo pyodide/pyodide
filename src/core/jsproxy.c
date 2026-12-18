@@ -1712,10 +1712,10 @@ JsArray_extend_by_python_iterable(JsVal jsarray, PyObject* iterable)
   FAIL_RETURN_VALUE(-1);
 
   if (PyList_CheckExact(iterable) || PyTuple_CheckExact(iterable)) {
-    iterable = PySequence_Fast(iterable, "argument must be iterable");
-    if (!iterable)
-      return -1;
-    Py_ssize_t n = PySequence_Fast_GET_SIZE(iterable);
+    DECLARE_PY_OBJECT(seq);
+    seq = PySequence_Fast(iterable, "argument must be iterable");
+    FAIL_IF_NULL(seq);
+    Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
     if (n == 0) {
       /* short circuit when iterable is empty */
       return 0;
@@ -1726,22 +1726,23 @@ JsArray_extend_by_python_iterable(JsVal jsarray, PyObject* iterable)
      * before calling PySequence_Fast_ITEMS.
      */
     /* populate the end of self with iterable's items */
-    PyObject** src = PySequence_Fast_ITEMS(iterable);
-    for (int i = 0; i < n; i++) {
+    PyObject** src = PySequence_Fast_ITEMS(seq);
+    for (Py_ssize_t i = 0; i < n; i++) {
       JsVal jsval = python2js(src[i]);
       FAIL_IF_JS_ERROR(jsval);
       JsvArray_Push(jsarray, jsval);
     }
   } else {
-    Py_INCREF(iterable);
     DECLARE_PY_OBJECT(it);
     it = PyObject_GetIter(iterable);
+    FAIL_IF_NULL(it);
     PyObject* (*iternext)(PyObject*);
     iternext = *Py_TYPE(it)->tp_iternext;
 
     /* Run iterator to exhaustion. */
     for (;;) {
-      PyObject* item = iternext(it);
+      DECLARE_PY_OBJECT(item);
+      item = iternext(it);
       if (item == NULL) {
         if (PyErr_Occurred()) {
           if (PyErr_ExceptionMatches(PyExc_StopIteration))

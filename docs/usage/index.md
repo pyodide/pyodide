@@ -72,8 +72,8 @@ comparison of the two](https://web.dev/workers-overview/).
 ## Node.js
 
 ```{warning}
-Starting with Pyodide 314.1.0, Node.js < 22 is no longer officially supported.
-Older versions of Node.js might still work, but they are not tested or guaranteed to work.
+Starting with Pyodide 314.1.0, Node.js 22.3 or newer is required. Pyodide uses
+`process.getBuiltinModule()`, which older versions of Node.js do not have.
 ```
 
 It is possible to install the [Pyodide npm package](https://www.npmjs.com/package/pyodide) in

@@ -244,3 +244,24 @@ def test_unknown_attribute(selenium):
             js.asdf
         """
     )
+
+
+@run_in_pyodide
+def test_deep_trashcan_deallocation(selenium):
+    """Deep linked objects must be released without overflowing WASM."""
+    from weakref import ref
+
+    class Node:
+        __slots__ = ("next", "__weakref__")
+
+        def __init__(self, next_node):
+            self.next = next_node
+
+    head = Node(None)
+    tail = ref(head)
+
+    for _ in range(10_000):
+        head = Node(head)
+
+    del head
+    assert tail() is None

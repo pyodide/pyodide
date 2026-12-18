@@ -28,8 +28,8 @@ myst:
   {pr}`6465`
 
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
-  119, Safari 17.4, and Node.js 22.
-  {pr}`6637`
+  119, Safari 17.4, and Node.js 22.3.
+  {pr}`6465` {pr}`6637` {pr}`6658`
 
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the
@@ -164,6 +164,17 @@ myst:
   through a `float64`, and JavaScriptCore replaces any value whose bytes look
   like a NaN with a canonical NaN.
   {pr}`6646`
+
+- {{ Fix }} Converting a `ctypes` array to JavaScript no longer returns the
+  first element repeated. `ctypes` does not fill in the strides of its buffers,
+  which Pyodide assumed were always present.
+  {pr}`6645`
+
+- {{ Fix }} Extending or concatenating a JavaScript `Array` proxy from Python
+  (`extend()`, `+`, `+=`) with a non-iterable now raises `TypeError` instead of
+  crashing WebAssembly, and no longer leaks references to the iterable or its
+  yielded elements.
+  {pr}`6660`
 
 ## Version 314.0.8
 

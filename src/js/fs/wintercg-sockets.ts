@@ -6,14 +6,12 @@
  * License: MIT
  *
  * Modifications for Pyodide:
- *   - Dynamic `import('node:net')` / `import('node:tls')` to avoid top-level
+ *   - `node:net`, `node:tls`, and `node:stream` are loaded with
+ *     `process.getBuiltinModule()` when a socket is created, to avoid top-level
  *     Node.js dependencies (keeps the module importable in browser builds).
  *   - Merged types.ts and is-socket-address.ts into a single file.
- *   - Merged types.ts and is-socket-address.ts into a single file.
- *   - Module-level `init()` must be called once before `connect()`.
  */
 
-import type { Duplex } from "node:stream";
 import type { ReadableStream, WritableStream } from "node:stream/web";
 
 /**
@@ -64,54 +62,6 @@ function isSocketAddress(address: unknown): address is SocketAddress {
     Object.hasOwn(address, "hostname") &&
     Object.hasOwn(address, "port")
   );
-}
-
-let _net: typeof import("node:net") | null = null;
-let _tls: typeof import("node:tls") | null = null;
-let _duplexToWeb:
-  | ((duplex: Duplex) => {
-      readable: ReadableStream<unknown>;
-      writable: WritableStream<unknown>;
-    })
-  | null = null;
-
-/**
- * Must be called once before using `connect()`.  Dynamically loads `node:net`,
- * `node:tls`, and `node:stream` so that this module has no top-level Node.js
- * dependencies.
- *
- * @hidden
- */
-export async function init(): Promise<void> {
-  if (_net) return; // already initialised
-  const [net, tls, stream] = await Promise.all([
-    import("node:net"),
-    import("node:tls"),
-    import("node:stream"),
-  ]);
-  _net = net;
-  _tls = tls;
-  // Duplex.toWeb types are wrong in @types/node — cast through unknown.
-  _duplexToWeb = (duplex: Duplex) =>
-    (stream.Duplex as any).toWeb(duplex) as {
-      readable: ReadableStream<unknown>;
-      writable: WritableStream<unknown>;
-    };
-}
-
-function getNet(): typeof import("node:net") {
-  if (!_net) throw new Error("wintercg-sockets: call init() first");
-  return _net;
-}
-
-function getTls(): typeof import("node:tls") {
-  if (!_tls) throw new Error("wintercg-sockets: call init() first");
-  return _tls;
-}
-
-function getDuplexToWeb() {
-  if (!_duplexToWeb) throw new Error("wintercg-sockets: call init() first");
-  return _duplexToWeb;
 }
 
 /**
@@ -168,9 +118,9 @@ export class Socket {
     addressOrSocket: SocketAddress | import("node:net").Socket,
     options?: SocketOptions,
   ) {
-    const net = getNet();
-    const tls = getTls();
-    const duplexToWeb = getDuplexToWeb();
+    const net = process.getBuiltinModule("node:net");
+    const tls = process.getBuiltinModule("node:tls");
+    const { Duplex } = process.getBuiltinModule("node:stream");
 
     this.secureTransport = options?.secureTransport ?? "off";
     this.allowHalfOpen = options?.allowHalfOpen ?? true;
@@ -224,9 +174,11 @@ export class Socket {
       this.closedResolvers.reject(socketError);
     });
 
-    const { readable, writable } = duplexToWeb(
-      this._socket as unknown as Duplex,
-    );
+    // Duplex.toWeb types are wrong in @types/node, so cast the result.
+    const { readable, writable } = (Duplex as any).toWeb(this._socket) as {
+      readable: ReadableStream<unknown>;
+      writable: WritableStream<unknown>;
+    };
     this.readable = readable;
     this.writable = writable;
   }
