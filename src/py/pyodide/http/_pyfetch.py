@@ -18,7 +18,7 @@ from ._exceptions import (
 )
 
 if TYPE_CHECKING:
-    import http.client
+    import email.message
 
 if IN_PYODIDE or TYPE_CHECKING:
     try:
@@ -130,12 +130,12 @@ class FetchResponse:
         return self.js_response.bodyUsed
 
     @property
-    def headers(self) -> "http.client.HTTPMessage":
-        """Response headers as an :py:class:`http.client.HTTPMessage`."""
-        # http is expensive to import, so only import it when it is needed
-        import http.client
+    def headers(self) -> "email.message.Message":
+        """Response headers as an :py:class:`email.message.Message`."""
+        # email is expensive to import, so only import it when it is needed
+        import email.message
 
-        msg = http.client.HTTPMessage()
+        msg = email.message.Message()
         js_headers = self.js_response.headers
 
         for key, val in js_headers:

@@ -19,6 +19,9 @@ myst:
 
 ### General
 
+- {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
+  now returns a `email.message.Message` object instead of a `dict`. {pr}`6303`
+
 - {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
   virtual environment on Windows.
   {pr}`6630`
@@ -392,9 +395,6 @@ _June 26, 2026_
 - {{ Performance }} Sped up conversion of ASCII strings from Python to JavaScript using TextDecoder. {pr}`6283`
 
 - {{ Performance }} Sped up JsProxy operations by caching type flags. {pr}`6282`
-
-- {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
-  now returns a `http.client.HTTPMessage` object instead of a `dict`. {pr}`6303`
 
 ## Version 314.0.0
 

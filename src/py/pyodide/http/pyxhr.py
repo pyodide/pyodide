@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, NotRequired, TypedDict, Unpack
 from urllib.parse import urlencode
 
 if TYPE_CHECKING:
-    import http.client
+    import email.message
 
 from ..ffi import IN_PYODIDE
 from ._exceptions import HttpStatusError, XHRError, XHRNetworkError
@@ -74,7 +74,7 @@ class XHRResponse:
 
     def __init__(self, xhr: Any):
         self._xhr = xhr
-        self._headers_cache: http.client.HTTPMessage | None = None
+        self._headers_cache: email.message.Message | None = None
 
     @property
     def status_code(self) -> int:
@@ -98,8 +98,8 @@ class XHRResponse:
         return self.content.decode("utf-8")
 
     @property
-    def headers(self) -> "http.client.HTTPMessage":
-        """Response headers as an :py:class:`http.client.HTTPMessage`."""
+    def headers(self) -> "email.message.Message":
+        """Response headers as an :py:class:`email.message.Message`."""
         if self._headers_cache is None:
             self._headers_cache = self._parse_headers()
         return self._headers_cache
@@ -114,16 +114,16 @@ class XHRResponse:
         """Final URL location of response."""
         return self._xhr.responseURL if hasattr(self._xhr, "responseURL") else ""
 
-    def _parse_headers(self) -> "http.client.HTTPMessage":
+    def _parse_headers(self) -> "email.message.Message":
         """Parse response headers from XMLHttpRequest into an HTTPMessage."""
         # http / email is expensive to import, so only import it when it is needed
         import email.parser
-        import http.client
+        import email.message
 
         headers_str = self._xhr.getAllResponseHeaders()
         if not headers_str:
-            return http.client.HTTPMessage()
-        return email.parser.Parser(_class=http.client.HTTPMessage).parsestr(
+            return email.message.Message()
+        return email.parser.Parser(_class=email.message.Message).parsestr(
             headers_str, headersonly=True
         )
 

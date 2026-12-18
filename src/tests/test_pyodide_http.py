@@ -190,13 +190,13 @@ def test_pyfetch_headers(selenium, httpserver):
 
     @run_in_pyodide
     async def inner(selenium, url):
-        import http.client
+        import email.message
 
         from pyodide.http import pyfetch
 
         response = await pyfetch(url)
         headers = response.headers
-        assert isinstance(headers, http.client.HTTPMessage)
+        assert isinstance(headers, email.message.Message)
         assert headers["cache-control"] == "max-age=300"
         assert headers["content-type"] == "text/plain"
         assert headers["Cache-Control"] == "max-age=300"
@@ -695,7 +695,7 @@ class TestPyxhr:
             assert response.status_code == 200
             assert isinstance(response.text, str)
             assert isinstance(response.content, bytes)
-            assert isinstance(response.headers, http.client.HTTPMessage)
+            assert isinstance(response.headers, email.message.Message)
             assert response.headers["Content-Type"] == response.headers["content-type"]
             assert response.ok is True
             assert bool(response.url)
@@ -712,7 +712,7 @@ class TestPyxhr:
             response = pyxhr.get(url)
             headers = response.headers
 
-            assert isinstance(headers, http.client.HTTPMessage)
+            assert isinstance(headers, email.message.Message)
             assert (
                 headers["content-type"]
                 == headers["Content-Type"]
