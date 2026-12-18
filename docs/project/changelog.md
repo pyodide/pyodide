@@ -19,9 +19,10 @@ myst:
 
 ### General
 
-- {{ Feature }} The dedicated-worker OPFS mount introduced in {pr}`6149`
-  accepts an opt-in live mode. Use it with `runPythonAsync()` on browsers
-  with JSPI to discover and modify OPFS files after mounting.
+- {{ Feature }} Pass `{ live: true }` to `mountOPFS()` in a dedicated browser
+  worker to open and discover OPFS files on demand from `runPythonAsync()`.
+  This mode requires JSPI.
+  {pr}`6669`
 
 - {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
   virtual environment on Windows.
