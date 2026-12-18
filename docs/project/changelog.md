@@ -176,6 +176,9 @@ myst:
   yielded elements.
   {pr}`6660`
 
+- {{ Fix }} Fixed a bug where SystemError was thrown when a JS iterator's next() returns null.
+  {pr}`6635`
+
 ## Version 314.0.8
 
 _November 13, 2026_
