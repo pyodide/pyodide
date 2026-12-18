@@ -20,7 +20,6 @@ def live_opfs_worker(selenium_webworker_standalone):
     return selenium
 
 
-@pytest.mark.requires_dynamic_linking
 def test_live_opfs_namespace(live_opfs_worker):
     assert (
         live_opfs_worker.run_webworker(
@@ -157,7 +156,6 @@ def test_live_opfs_namespace(live_opfs_worker):
     )
 
 
-@pytest.mark.requires_dynamic_linking
 def test_live_opfs_conflicts_and_reopen(live_opfs_worker):
     assert (
         live_opfs_worker.run_webworker(
@@ -231,7 +229,6 @@ def test_live_opfs_conflicts_and_reopen(live_opfs_worker):
     )
 
 
-@pytest.mark.requires_dynamic_linking
 def test_live_opfs_lazy_handles_and_large_file(live_opfs_worker):
     result = live_opfs_worker.run_webworker(
         """
@@ -312,7 +309,6 @@ def test_live_opfs_native_wheels(live_opfs_worker):
     )
 
 
-@pytest.mark.requires_dynamic_linking
 def test_live_opfs_rejects_missing_jspi(live_opfs_worker):
     assert (
         live_opfs_worker.run_js(
@@ -355,7 +351,6 @@ def test_live_opfs_rejects_missing_jspi(live_opfs_worker):
     )
 
 
-@pytest.mark.requires_dynamic_linking
 def test_live_opfs_parallel_workers(live_opfs_worker):
     assert (
         live_opfs_worker.run_js(
