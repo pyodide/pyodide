@@ -16,6 +16,6 @@
      remove those checkboxes or check them. If you keep unchecked checkboxes,
      we will assume that your PR is not ready to be merged  -->
 
-- [ ] Add a [CHANGELOG](https://github.com/pyodide/pyodide/blob/main/docs/project/changelog.md) entry
+- [ ] Add a [CHANGELOG](https://github.com/pyodide/pyodide/blob/main/docs/project/changelog.md) entry (or ask a maintainer for the `skip-changelog` label if the change is not user-facing)
 - [ ] Add / update tests
 - [ ] Add new / update outdated documentation

@@ -2,7 +2,7 @@ import sys
 from pathlib import Path
 
 sys.path.append(str(Path(__file__).parents[1]))
-from check_changelog import find_missing_references
+from check_changelog import find_missing_references, find_new_entries
 
 BASE = """\
 # Change Log
@@ -31,7 +31,7 @@ def test_new_entries():
 - {{ Fix }} Has a PR reference.
   {pr}`1`
 
-- {{ Fix }} Has an issue reference in the middle {issue}`2` of the text.
+- {{ Fix }} Has a PR reference in the middle {pr}`2` of the text.
 
 - {{ Enhancement }} The reference is in a sub-item.
   - Sub item {pr}`3`
@@ -42,6 +42,20 @@ def test_new_entries():
     )
     assert find_missing_references(BASE, text) == [
         "- {{ Fix }} Missing a reference, spanning multiple lines."
+    ]
+
+
+def test_issue_reference_not_accepted():
+    text = add_entries(
+        BASE,
+        """\
+- {{ Fix }} Has only an issue reference {issue}`2`.
+
+- {{ Fix }} Has both {issue}`3` and {pr}`4`.
+""",
+    )
+    assert find_missing_references(BASE, text) == [
+        "- {{ Fix }} Has only an issue reference {issue}`2`."
     ]
 
 
@@ -65,3 +79,17 @@ def test_rewrapped_entry_is_not_new():
 def test_release():
     text = BASE.replace("## Unreleased", "## Version 0.2.0")
     assert find_missing_references(BASE, text) == []
+
+
+def test_find_new_entries():
+    text = add_entries(BASE, "- {{ Fix }} New entry.\n  {pr}`1`\n")
+    assert find_new_entries(BASE, text) == ["- {{ Fix }} New entry. {pr}`1`"]
+
+
+def test_no_new_entries():
+    assert find_new_entries(BASE, BASE) == []
+    rewrapped = BASE.replace(
+        "- {{ Fix }} Old entry without a reference.",
+        "- {{ Fix }} Old entry\n  without a reference.",
+    )
+    assert find_new_entries(BASE, rewrapped) == []

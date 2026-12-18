@@ -4,7 +4,6 @@
 import {
   calculateDirname,
   loadScript,
-  initNodeModules,
   resolvePath,
   loadLockFile,
   calculateInstallBaseUrl,
@@ -262,8 +261,6 @@ export type PyodideConfigWithDefaults = Required<PyodideConfig>;
 async function initializeConfiguration(
   options: PyodideConfig = {},
 ): Promise<PyodideConfigWithDefaults> {
-  await initNodeModules();
-
   if (options.lockFileContents && options.lockFileURL) {
     throw new Error("Can't pass both lockFileContents and lockFileURL");
   }

@@ -1,14 +1,14 @@
 package:
   name: micropip
-  version: 0.11.1
+  version: 0.12.0
   tag:
     - always
   top-level:
     - micropip
 
 source:
-  sha256: 768de165adb8e66906039d8fec4127a57f522dfdf8e6fbff877a4616941ecfd3
-  url: https://files.pythonhosted.org/packages/py3/m/micropip/micropip-0.11.1-py3-none-any.whl
+  sha256: 655c197338a105916ed947f47bc0a6a3769f92cfcc0f3c2a42f90a35089b9be0
+  url: https://files.pythonhosted.org/packages/py3/m/micropip/micropip-0.12.0-py3-none-any.whl
 
 about:
   home: https://github.com/pyodide/micropip

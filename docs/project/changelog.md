@@ -19,9 +19,17 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
+  virtual environment on Windows.
+  {pr}`6630`
+
 - {{ Breaking }} Removed support for JSPI with Node 20. This support used an
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
+
+- {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
+  119, Safari 17.4, and Node.js 22.3.
+  {pr}`6465` {pr}`6637` {pr}`6658`
 
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the
@@ -40,6 +48,10 @@ myst:
 - {{ Enhancement }} JSPI is now tested on Firefox, which enables it by default
   since Firefox 160.
   {pr}`6572`
+
+- {{ Fix }} JavaScript errors without a `stack` property are now converted to
+  `JsException`.
+  {pr}`6653`
 
 - {{ Fix }} The command line runner now exits with the status passed to
   `os._exit()` when it is called from an `atexit` handler, from an event loop
@@ -86,6 +98,15 @@ myst:
   JavaScript objects.
   {pr}`6541`
 
+- {{ Fix }} Concurrent calls to {js:func}`~pyodide.loadPackage` with
+  `messageCallback` or `errorCallback` no longer race on shared callback state,
+  misroute log messages between calls, or leak callbacks to subsequent calls.
+  {pr}`6641`
+- {{ Fix }} Fixed an infinite loop and buffer over-read in
+  {js:func}`~pyodide.setStdin` when a custom `stdin` callback returns numeric
+  character codes, and returned immediately on zero-length reads.
+  {pr}`6636`
+
 ### Python API
 
 - {{ Fix }} Tracebacks for code run with a `filename` now show carets under the
@@ -128,6 +149,32 @@ myst:
   that are also properties of `Object.prototype`, such as `toString` or
   `constructor`.
   {pr}`6566`
+
+- {{ Fix }} Fixed a stack buffer overflow in `JsProxy` subtype creation when
+  wrapping JavaScript objects that combine many traits (such as `Array`,
+  iterator, map-like, thenable, and error properties).
+  {pr}`6650`
+- {{ Fix }} Calling `throw()` on a JavaScript iterator obtained from a
+  `PyProxy` iterable no longer triggers a fatal error and now propagates the
+  thrown error to the caller while cleaning up the underlying Python iterator.
+  {pr}`6639`
+
+- {{ Fix }} Converting a big endian 64 bit integer buffer to JavaScript no
+  longer corrupts values such as `-1` in Safari and Bun. The byte swap went
+  through a `float64`, and JavaScriptCore replaces any value whose bytes look
+  like a NaN with a canonical NaN.
+  {pr}`6646`
+
+- {{ Fix }} Converting a `ctypes` array to JavaScript no longer returns the
+  first element repeated. `ctypes` does not fill in the strides of its buffers,
+  which Pyodide assumed were always present.
+  {pr}`6645`
+
+- {{ Fix }} Extending or concatenating a JavaScript `Array` proxy from Python
+  (`extend()`, `+`, `+=`) with a non-iterable now raises `TypeError` instead of
+  crashing WebAssembly, and no longer leaks references to the iterable or its
+  yielded elements.
+  {pr}`6660`
 
 ## Version 314.0.8
 

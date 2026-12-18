@@ -1068,6 +1068,34 @@ def test_typed_arrays(selenium, jstype, pytype):
 
 
 @run_in_pyodide
+def test_typed_array_subclasses(selenium):
+    from pyodide.code import run_js
+
+    sub = run_js("class SubUint8 extends Uint8Array {}; new SubUint8([1, 2, 3, 4])")
+    mv = sub.to_py()
+    assert mv.format == "B"
+    assert mv.tolist() == [1, 2, 3, 4]
+
+    if run_js("typeof Buffer !== 'undefined'"):
+        buf = run_js("Buffer.from([1, 2, 3, 4])")
+        mv = buf.to_py()
+        assert mv.format == "B"
+        assert mv.tolist() == [1, 2, 3, 4]
+
+    custom_tag = run_js(
+        """
+        class CustomTag extends Uint8Array {
+            get [Symbol.toStringTag]() { return "CustomTag"; }
+        }
+        new CustomTag([1, 2, 3, 4]);
+        """
+    )
+    mv = custom_tag.to_py()
+    assert mv.format == "B"
+    assert mv.tolist() == [1, 2, 3, 4]
+
+
+@run_in_pyodide
 def test_array_buffer(selenium):
     from pyodide.code import run_js
 
@@ -1923,6 +1951,65 @@ def test_buffer_format_string(selenium):
         [array_name, is_big_endian] = process_fmt_string(fmt)
         assert is_big_endian == expected_is_big_endian
         assert array_name == expected_array_name
+
+
+@pytest.mark.requires_dynamic_linking
+@run_in_pyodide
+def test_buffer_big_endian_64bit(selenium):
+    """Converting a big endian 64 bit buffer must not corrupt values whose bytes
+    look like a NaN when they are read as a float64.
+
+    JavaScript engines are allowed to canonicalize NaNs and JavaScriptCore does,
+    so the byte swap has to be done with integers.
+    """
+    import ctypes
+
+    from pyodide.ffi import to_js
+
+    # -1, 2**63 - 1, and 0x123456789ABCF0FF are NaN patterns when byte swapped.
+    signed = [-1, 2**63 - 1, 0x123456789ABCF0FF, 42, -(2**63)]
+    unsigned = [2**64 - 1, 0x123456789ABCF0FF, 42, 0]
+    for ctype, fmt, array_name, values in [
+        (ctypes.c_int64, ">q", "BigInt64Array", signed),
+        (ctypes.c_uint64, ">Q", "BigUint64Array", unsigned),
+    ]:
+        arr = (ctype.__ctype_be__ * len(values))(*values)  # type: ignore[attr-defined]
+        # ctypes doesn't fill in the strides of its buffers but memoryview does.
+        buf = memoryview(arr)
+        assert buf.format == fmt
+        res = to_js(buf)
+        assert res.constructor.name == array_name
+        assert list(res) == values
+
+    doubles = [1.5, -2.25, float("inf"), 0.0]
+    buf = memoryview((ctypes.c_double.__ctype_be__ * len(doubles))(*doubles))  # type: ignore[attr-defined]
+    assert buf.format == ">d"
+    res = to_js(buf)
+    assert res.constructor.name == "Float64Array"
+    assert list(res) == doubles
+
+
+@pytest.mark.requires_dynamic_linking
+@run_in_pyodide
+def test_buffer_null_strides(selenium):
+    """ctypes leaves the strides of its buffers NULL even when they are
+    requested. Such a buffer is C contiguous.
+    """
+    import ctypes
+
+    from pyodide.ffi import to_js
+
+    res = to_js((ctypes.c_int32 * 4)(1, 2, 3, 4))
+    assert res.constructor.name == "Int32Array"
+    assert list(res) == [1, 2, 3, 4]
+
+    res = to_js(((ctypes.c_int16 * 3) * 2)((1, 2, 3), (4, 5, 6)))  # type: ignore[misc]
+    assert [row.constructor.name for row in res] == ["Int16Array"] * 2
+    assert [list(row) for row in res] == [[1, 2, 3], [4, 5, 6]]
+
+    res = to_js((ctypes.c_double * 0)())
+    assert res.constructor.name == "Float64Array"
+    assert list(res) == []
 
 
 def test_dict_converter_cache1(selenium):
