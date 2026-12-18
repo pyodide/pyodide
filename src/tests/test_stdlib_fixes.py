@@ -102,6 +102,29 @@ def test_zoneinfo_uses_c_extension(selenium):
 
 
 @run_in_pyodide
+def test_zoneinfo_tzdata_hint(selenium):
+    import sys
+    from types import ModuleType
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    import pytest
+
+    with pytest.raises(ZoneInfoNotFoundError) as exc_info:
+        ZoneInfo("UTC")
+    [note] = exc_info.value.__notes__
+    assert 'micropip.install("tzdata")' in note
+    assert 'pyodide.loadPackage("tzdata")' in note
+
+    sys.modules["tzdata"] = ModuleType("tzdata")
+    try:
+        with pytest.raises(ZoneInfoNotFoundError) as exc_info:
+            ZoneInfo("Not/A_Zone")
+    finally:
+        del sys.modules["tzdata"]
+    assert not hasattr(exc_info.value, "__notes__")
+
+
+@run_in_pyodide
 def test_zipimport_traceback(selenium):
     """
     Test that traceback of modules loaded from zip file are shown as intended.
@@ -166,3 +189,23 @@ def test_zipimport_check_non_stdlib(selenium):
     shutil.unpack_archive(zipfile, tmpdir, "zip")
     for f in tmpdir.glob("*"):
         assert f.name.removesuffix(".py") in stdlib_names, f.name
+
+
+@run_in_pyodide
+def test_methodcaller_gc(selenium):
+    # python/cpython#156762: tp_clear of methodcaller had the wrong signature
+    import gc
+    import operator
+    import weakref
+
+    class C:
+        pass
+
+    m = operator.methodcaller("foo")
+    c = C()
+    c.m = m  # type: ignore[attr-defined]
+    c.self = c  # type: ignore[attr-defined]
+    ref = weakref.ref(c)
+    del c, m
+    gc.collect()
+    assert ref() is None

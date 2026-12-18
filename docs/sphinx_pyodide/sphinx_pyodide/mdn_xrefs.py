@@ -1,5 +1,6 @@
 from sphinx.application import Sphinx
 from sphinx.ext.intersphinx import InventoryAdapter
+from sphinx.util.inventory import _InventoryItem
 
 DATA = {
     "js:function": {
@@ -219,11 +220,25 @@ for key in ["stdin", "stdout", "stderr"]:
     )
 
 
+def _inventory_item(entry: tuple[str, str, str, str]) -> _InventoryItem:
+    project_name, project_version, uri, display_name = entry
+    return _InventoryItem(
+        project_name=project_name,
+        project_version=project_version,
+        uri=uri,
+        display_name=display_name,
+    )
+
+
 def add_mdn_xrefs(app: Sphinx) -> None:
     """Add cross referencing to Mozilla Developer Network documentation"""
     inventories = InventoryAdapter(app.builder.env)
-    inventories.named_inventory["mdn"] = INVDATA
-    for type, objects in INVDATA.items():
+    invdata = {
+        type: {key: _inventory_item(entry) for key, entry in objects.items()}
+        for type, objects in INVDATA.items()
+    }
+    inventories.named_inventory["mdn"] = invdata
+    for type, objects in invdata.items():
         inventories.main_inventory.setdefault(type, {}).update(objects)
 
 

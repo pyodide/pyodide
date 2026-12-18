@@ -19,6 +19,8 @@ except ImportError:
     print("Requires pyodide-build package to be installed")
     sys.exit(1)
 
+from create_build_config import write_build_config
+
 
 def _versions_equal(left: str, right: str) -> bool:
     try:
@@ -188,6 +190,20 @@ def _copy_wasm_libs(
     to_copy.extend(
         x.relative_to(pyodide_root) for x in (pyodide_root / "dist").glob("pyodide.*")
     )
+    # pkg-config files for Python. sysconfig's LIBPC points to this directory,
+    # so pkg-config lookups (e.g., by meson) would otherwise fall back to the
+    # host Python. Only copy the Python ones; other .pc files there refer to
+    # static libraries that are not shipped in the xbuildenv.
+    pkgconfig_dir = pyodide_root / pythoninclude.parent.parent / "lib" / "pkgconfig"
+    python_pc_files = sorted(pkgconfig_dir.glob("python*.pc"))
+    if not python_pc_files:
+        if skip_missing_files:
+            logging.warning(f"Python pkg-config files not found in '{pkgconfig_dir}'")
+        else:
+            raise FileNotFoundError(
+                f"Python pkg-config files not found in '{pkgconfig_dir}'"
+            )
+    to_copy.extend(x.relative_to(pyodide_root) for x in python_pc_files)
 
     for path in to_copy:
         if not (pyodide_root / path).exists():
@@ -231,6 +247,11 @@ def create(
     _copy_xbuild_files(pyodide_root, xbuildenv_path, skip_missing_files)
     _copy_wasm_libs(pyodide_root, xbuildenv_root, skip_missing_files)
     _copy_emcc_patches(pyodide_root, xbuildenv_root)
+    # Lets pyodide-build read the build configuration without running make.
+    # Makefile.envs is still copied for older versions of pyodide-build.
+    write_build_config(
+        xbuildenv_root / "build-config.json", pyodide_root / "Makefile.envs"
+    )
 
     (xbuildenv_root / "package.json").write_text("{}")
 

@@ -87,7 +87,9 @@ def set_configs():
         });
         """,
     )
-    pytest_pyodide_config.add_node_extra_globals(["URL", "Headers", "Response"])
+    pytest_pyodide_config.add_node_extra_globals(
+        ["URL", "Headers", "Response", "ReadableStream"]
+    )
 
 
 set_configs()
@@ -99,9 +101,7 @@ only_chrome = pytest.mark.xfail_browsers(
     node="chrome only", firefox="chrome only", safari="chrome only"
 )
 
-requires_jspi = pytest.mark.xfail_browsers(
-    firefox="requires jspi", safari="requires jspi"
-)
+requires_jspi = pytest.mark.xfail_browsers(safari="requires jspi")
 
 
 def pytest_addoption(parser):
@@ -139,6 +139,10 @@ def maybe_skip_test(item, delayed=False):
             rf"test_[\w\-\.]+\[({browsers})[^\]]*\]", item.name
         ):
             skip_msg = f"package '{package_name}' is not built."
+
+    # Doctests cannot use the xfail_browsers marker
+    if item.name == "pyodide.console.ConsoleFuture[safari]":
+        skip_msg = "requires jspi"
 
     # TODO: also use this hook to skip doctests we cannot run (or run them
     # inside the selenium wrapper)
@@ -207,6 +211,18 @@ def pytest_collection_modifyitems(config, items):
                 item.add_marker(
                     pytest.mark.skip(
                         reason="long_running test skipped (use '-m long_running' to run or set CI=1)"
+                    )
+                )
+                continue
+
+        if item.get_closest_marker("cmdline_runner"):
+            # These tests start the CLI in subprocesses and don't use the
+            # runtime, so don't run them once per browser.
+            markexpr = config.getoption("-m", default="")
+            if "cmdline_runner" not in markexpr:
+                item.add_marker(
+                    pytest.mark.skip(
+                        reason="cmdline_runner test skipped (use '-m cmdline_runner' to run)"
                     )
                 )
                 continue

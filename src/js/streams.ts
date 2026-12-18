@@ -2,12 +2,21 @@ import { RUNTIME_ENV } from "./environments.js";
 import "./constants";
 
 import type { FSStream, FSStreamOpsGen, TtyOps } from "./types";
-const fs: typeof import("node:fs") = RUNTIME_ENV.IN_NODE
-  ? require("node:fs")
-  : undefined;
-const tty: typeof import("node:tty") = RUNTIME_ENV.IN_NODE
-  ? require("node:tty")
-  : undefined;
+let fs: typeof import("node:fs");
+let tty: typeof import("node:tty");
+if (RUNTIME_ENV.IN_NODE) {
+  fs = process.getBuiltinModule("node:fs");
+  tty = process.getBuiltinModule("node:tty");
+}
+
+/**
+ * Check whether a Node stream is backed by a file descriptor. This is not the
+ * case e.g. in worker threads or when process.stdout has been replaced by a
+ * custom stream (some test runners and serverless emulators do this).
+ */
+function hasFd(stream: any): stream is { fd: number } {
+  return typeof stream?.fd === "number";
+}
 
 function nodeFsync(fd: number): void {
   try {
@@ -309,7 +318,13 @@ API.initializeStreams = function (
  */
 function setDefaultStdin() {
   if (RUNTIME_ENV.IN_NODE) {
-    setStdin(new NodeReader(process.stdin));
+    if (hasFd(process.stdin)) {
+      setStdin(new NodeReader(process.stdin));
+    } else {
+      // In a worker thread, process.stdin has no file descriptor and we
+      // can't read from it synchronously. Behave as if stdin is empty.
+      setStdin({ read: () => 0 });
+    }
   } else {
     setStdin({ stdin: () => prompt() });
   }
@@ -503,7 +518,9 @@ function _setStdwrite(
  */
 function _getStdoutDefaults(): StdWriteOpts {
   if (RUNTIME_ENV.IN_NODE) {
-    return new NodeWriter(process.stdout);
+    return hasFd(process.stdout)
+      ? new NodeWriter(process.stdout)
+      : new NodeStreamWriter(process.stdout);
   } else {
     return { batched: (x) => console.log(x) };
   }
@@ -516,7 +533,9 @@ function _getStdoutDefaults(): StdWriteOpts {
  */
 function _getStderrDefaults(): StdWriteOpts {
   if (RUNTIME_ENV.IN_NODE) {
-    return new NodeWriter(process.stderr);
+    return hasFd(process.stderr)
+      ? new NodeWriter(process.stderr)
+      : new NodeStreamWriter(process.stderr);
   } else {
     return { batched: (x) => console.warn(x) };
   }
@@ -605,7 +624,7 @@ class LegacyReader {
   infunc: InFuncType;
   autoEOF: boolean;
   index: number;
-  saved: Uint8Array | string | undefined;
+  saved: Uint8Array | undefined;
   insertEOF: boolean;
   isatty: boolean;
 
@@ -618,7 +637,7 @@ class LegacyReader {
     this.insertEOF = false;
   }
 
-  _getInput(): Uint8Array | string | number | undefined {
+  _getInput(): Uint8Array | number | undefined {
     if (this.saved) {
       return this.saved;
     }
@@ -642,7 +661,7 @@ class LegacyReader {
       if (!val.endsWith("\n")) {
         val += "\n";
       }
-      return val;
+      return textencoder.encode(val);
     }
     if (Object.prototype.toString.call(val) === "[object ArrayBuffer]") {
       return new Uint8Array(val as ArrayBuffer);
@@ -654,6 +673,9 @@ class LegacyReader {
   }
 
   read(buffer: Uint8Array): number {
+    if (buffer.length === 0) {
+      return 0;
+    }
     if (this.insertEOF) {
       this.insertEOF = false;
       return 0;
@@ -665,34 +687,32 @@ class LegacyReader {
         buffer[0] = val;
         buffer = buffer.subarray(1);
         bytesRead++;
+        if (buffer.length === 0) {
+          return bytesRead;
+        }
         continue;
       }
       let lastwritten;
       if (val && val.length > 0) {
-        if (typeof val === "string") {
-          let { read, written } = textencoder.encodeInto(val, buffer);
-          this.saved = val.slice(read);
-          bytesRead += written!;
-          lastwritten = buffer[written! - 1];
-          buffer = buffer.subarray(written);
+        let written;
+        if (val.length > buffer.length) {
+          buffer.set(val.subarray(0, buffer.length));
+          this.saved = val.subarray(buffer.length);
+          written = buffer.length;
         } else {
-          let written;
-          if (val.length > buffer.length) {
-            buffer.set(val.subarray(0, buffer.length));
-            this.saved = val.subarray(buffer.length);
-            written = buffer.length;
-          } else {
-            buffer.set(val);
-            this.saved = undefined;
-            written = val.length;
-          }
-          bytesRead += written;
-          lastwritten = buffer[written - 1];
-          buffer = buffer.subarray(written);
+          buffer.set(val);
+          this.saved = undefined;
+          written = val.length;
         }
+        bytesRead += written;
+        lastwritten = buffer[written - 1];
+        buffer = buffer.subarray(written);
       }
       if (!(val && val.length > 0) || this.autoEOF || buffer.length === 0) {
-        this.insertEOF = bytesRead > 0 && this.autoEOF && lastwritten !== 10;
+        // Only insert EOF once the current chunk is fully drained (!this.saved),
+        // not mid-chunk on small reads.
+        this.insertEOF =
+          bytesRead > 0 && this.autoEOF && !this.saved && lastwritten !== 10;
         return bytesRead;
       }
     }
@@ -775,5 +795,24 @@ class NodeWriter implements Writer {
 
   getTerminalSize() {
     return this.stream;
+  }
+}
+
+/**
+ * Writer for Node streams that aren't backed by a file descriptor (e.g.,
+ * process.stdout in a worker thread). Writes are passed to stream.write(), so
+ * they are asynchronous but preserve the raw bytes.
+ */
+class NodeStreamWriter implements Writer {
+  stream: NodeJS.WritableStream;
+  isatty: boolean = false;
+  constructor(stream: NodeJS.WritableStream) {
+    this.stream = stream;
+  }
+
+  write(buffer: Uint8Array): number {
+    // buffer is a view into the WebAssembly memory, so it must be copied.
+    this.stream.write(Buffer.from(buffer));
+    return buffer.length;
   }
 }

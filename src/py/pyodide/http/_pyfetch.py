@@ -24,7 +24,6 @@ if IN_PYODIDE or TYPE_CHECKING:
     try:
         from js import AbortController, AbortSignal, Object, Request
         from js import fetch as _jsfetch
-        from pyodide_js._api import abortSignalAny
     except ImportError:
         pass
 else:
@@ -59,7 +58,9 @@ def _abort_on_cancel(method: Callable[P, Awaitable[T]]) -> Callable[P, Awaitable
             return await method(*args, **kwargs)
         except JsException as e:
             self: FetchResponse = kwargs.get("self") or args[0]  # type:ignore[assignment]
-            raise AbortError(s.reason if (s := self.abort_signal) else e) from None
+            if (s := self.abort_signal) and s.aborted:
+                raise AbortError(s.reason) from None
+            raise OSError(e.message) from None
         except CancelledError as e:
             self: FetchResponse = kwargs.get("self") or args[0]  # type:ignore[no-redef]
             if self.abort_controller:
@@ -385,7 +386,7 @@ async def pyfetch(
 
     controller = AbortController.new()
     if signal:
-        signal = abortSignalAny(to_js([signal, controller.signal]))
+        signal = AbortSignal.any(to_js([signal, controller.signal]))
     else:
         signal = controller.signal
     kwargs["signal"] = signal
@@ -406,4 +407,6 @@ async def pyfetch(
         )
         raise
     except JsException as e:
-        raise AbortError(e) from None
+        if signal.aborted:
+            raise AbortError(e) from None
+        raise OSError(e.message) from None

@@ -1,23 +1,20 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { config, dest } from "./esbuild.config.shared.mjs";
-import { createReadStream } from "node:fs";
 import { createHash } from "node:crypto";
 import { build } from "esbuild";
 
-async function hashFiles(files) {
+// Hash the files one after another so that the result only depends on their
+// contents.
+function hashFiles(files) {
   const hash = createHash("sha256");
   for (const file of files) {
-    createReadStream(file).pipe(hash);
+    hash.update(readFileSync(file));
   }
-  let result = "";
-  for await (const chunk of hash.setEncoding("hex")) {
-    result += chunk;
-  }
-  return result;
+  return hash.digest("hex");
 }
 
 const extraDefines = {
-  BUILD_ID: await hashFiles([
+  BUILD_ID: hashFiles([
     dest("dist/pyodide.asm.mjs"),
     dest("dist/pyodide.asm.wasm"),
   ]),

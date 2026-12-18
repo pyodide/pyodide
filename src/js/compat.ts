@@ -3,7 +3,6 @@ import { RUNTIME_ENV } from "./environments";
 import { Lockfile } from "./types";
 let nodeUrlMod: typeof import("node:url");
 let nodePath: typeof import("node:path");
-let nodeVmMod: typeof import("node:vm");
 /** @private */
 export let nodeFSMod: typeof import("node:fs");
 /** @private */
@@ -20,50 +19,20 @@ declare var globalThis: {
 };
 
 /**
- * If we're in node, it's most convenient to import various node modules on
- * initialization. Otherwise, this does nothing.
+ * Get the path separator. If we are on Linux or in the browser, it's /.
+ * In Windows, it's \.
  * @private
  */
-export async function initNodeModules() {
-  if (!RUNTIME_ENV.IN_NODE) {
-    return;
-  }
-  // @ts-ignore
-  nodeUrlMod = (await import("node:url")).default;
-  nodeFSMod = await import("node:fs");
-  nodeFsPromisesMod = await import("node:fs/promises");
+export let pathSep: string = "/";
 
-  // @ts-ignore
-  nodeVmMod = (await import("node:vm")).default;
-  nodePath = await import("node:path");
+if (RUNTIME_ENV.IN_NODE) {
+  // process.getBuiltinModule() lets us load the node modules we need
+  // synchronously, whether we are an ES module or a CommonJS module.
+  nodeUrlMod = process.getBuiltinModule("node:url");
+  nodePath = process.getBuiltinModule("node:path");
+  nodeFSMod = process.getBuiltinModule("node:fs");
+  nodeFsPromisesMod = process.getBuiltinModule("node:fs/promises");
   pathSep = nodePath.sep;
-
-  // Emscripten uses `require`, so if it's missing (because we were imported as
-  // an ES6 module) we need to polyfill `require` with `import`. `import` is
-  // async and `require` is synchronous, so we import all packages that might be
-  // required up front and define require to look them up in this table.
-
-  if (typeof require !== "undefined") {
-    return;
-  }
-  // These are all the packages required in pyodide.asm.mjs. You can get this
-  // list with:
-  // $ grep -o 'require("[a-z]*")' pyodide.asm.mjs  | sort -u
-  const fs = nodeFSMod;
-  const crypto = await import("node:crypto");
-  const ws = await import("ws");
-  const child_process = await import("node:child_process");
-  const node_modules: { [mode: string]: any } = {
-    fs,
-    crypto,
-    ws,
-    child_process,
-  };
-  // Since we're in an ES6 module, this is only modifying the module namespace,
-  // it's still private to Pyodide.
-  (globalThis as any).require = function (mod: string): any {
-    return node_modules[mod];
-  };
 }
 
 export function isAbsolute(path: string): boolean {
@@ -89,17 +58,6 @@ if (RUNTIME_ENV.IN_NODE) {
   resolvePath = (x) => x;
 } else {
   resolvePath = browser_resolvePath;
-}
-
-/**
- * Get the path separator. If we are on Linux or in the browser, it's /.
- * In Windows, it's \.
- * @private
- */
-export let pathSep: string;
-
-if (!RUNTIME_ENV.IN_NODE) {
-  pathSep = "/";
 }
 
 /**
@@ -244,7 +202,6 @@ async function nodeLoadScript(url: string) {
 
 export async function loadLockFile(lockFileURL: string): Promise<Lockfile> {
   if (RUNTIME_ENV.IN_NODE) {
-    await initNodeModules();
     const package_string = await nodeFsPromisesMod.readFile(lockFileURL, {
       encoding: "utf8",
     });
@@ -254,7 +211,24 @@ export async function loadLockFile(lockFileURL: string): Promise<Lockfile> {
     return JSON.parse(package_string);
   } else {
     let response = await fetch(lockFileURL);
-    return await response.json();
+    if (!response.ok) {
+      throw new Error(
+        `Failed to load '${lockFileURL}': request failed (${response.status}).`,
+      );
+    }
+    // Read, then parsed here rather than by response.json(): a download that
+    // breaks off still fails as the network error it is, and a body that
+    // isn't JSON fails naming the file. (In Chromium, a body the browser
+    // parses in its own code can also reject without firing
+    // unhandledrejection.)
+    const text = await response.text();
+    try {
+      return JSON.parse(text);
+    } catch (e) {
+      throw new Error(`Failed to load '${lockFileURL}': not valid JSON.`, {
+        cause: e,
+      });
+    }
   }
 }
 
@@ -280,12 +254,9 @@ export async function calculateDirname(): Promise<string> {
   }
 
   if (RUNTIME_ENV.IN_NODE_ESM) {
-    const nodePath = await import("node:path");
-    const nodeUrl = await import("node:url");
-
     // FIXME: We would like to use import.meta.url here,
     // but mocha seems to mess with compiling typescript files to ES6.
-    return nodeUrl.fileURLToPath(nodePath.dirname(fileName));
+    return nodeUrlMod.fileURLToPath(nodePath.dirname(fileName));
   }
 
   const indexOfLastSlash = fileName.lastIndexOf(pathSep);

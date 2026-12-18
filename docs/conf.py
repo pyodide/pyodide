@@ -62,10 +62,17 @@ extensions = [
     "sphinx_issues",
     "sphinx_autodoc_typehints",
     "sphinx_design",  # Used for tabs in building-from-sources.md
+    "sphinxcontrib.mermaid",
 ]
 
 
 myst_enable_extensions = ["substitution", "attrs_inline"]
+# Render ```mermaid code blocks as diagrams, like GitHub does
+myst_fence_as_directive = ["mermaid"]
+# Size diagrams to their content instead of a fixed 500px height
+mermaid_height = "auto"
+# The theme inverts Mermaid diagrams in dark mode, so always draw them light
+mermaid_dark_theme = "default"
 
 js_language = "typescript"
 jsdoc_tsconfig_path = "../src/js/tsconfig.json"
@@ -367,33 +374,23 @@ def global_replace(app, docname, source):
 always_document_param_types = True
 
 
-def typehints_formatter(annotation, config):  # noqa: PLR0911
+def typehints_formatter(annotation, config):
     """Adjust the rendering of various types that sphinx_autodoc_typehints mishandles"""
-    from sphinx_autodoc_typehints import (
-        get_annotation_class_name,
-        get_annotation_module,
-    )
+    from typing import TypeVar
 
-    try:
-        module = get_annotation_module(annotation)
-        class_name = get_annotation_class_name(annotation, module)
-    except ValueError:
-        assert annotation == Ellipsis
-        return None
-    full_name = f"{module}.{class_name}"
-    if full_name == "typing.TypeVar":
+    if isinstance(annotation, TypeVar):
         # The way sphinx-autodoc-typehints renders TypeVar is too noisy for my
         # taste
         return f"``{annotation.__name__}``"
-    if full_name == "ast.Module":
-        return "`Module <https://docs.python.org/3/library/ast.html#module-ast>`_"
+    module = getattr(annotation, "__module__", None)
+    name = getattr(annotation, "__qualname__", None)
     # TODO: perhaps a more consistent way to handle JS xrefs / type annotations?
-    if full_name == "pyodide.http._pyfetch.AbortController":
-        return ":js:class:`AbortController`"
-    if full_name == "pyodide.http._pyfetch.AbortSignal":
-        return ":js:class:`AbortSignal`"
-    if full_name == "pyodide.http._pyfetch.Request":
-        return ":js:class:`Request`"
+    if module == "pyodide.http._pyfetch" and name in (
+        "AbortController",
+        "AbortSignal",
+        "Request",
+    ):
+        return f":js:class:`{name}`"
     return None
 
 

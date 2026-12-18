@@ -30,6 +30,19 @@ pystate_swap_asyncio_running_task(PyThreadState* tstate, PyObject* task)
   return old;
 }
 
+// The trashcan nesting counter belongs to the active task's stack.
+uint16_t
+pystate_get_trash_dealloc_nesting(PyThreadState* tstate)
+{
+  return ((_PyThreadStateImpl*)tstate)->trash_dealloc_nesting;
+}
+
+void
+pystate_set_trash_dealloc_nesting(PyThreadState* tstate, uint16_t depth)
+{
+  ((_PyThreadStateImpl*)tstate)->trash_dealloc_nesting = depth;
+}
+
 /**
  * Free a chain of data stack chunks. This mirrors clear_datastack() in
  * CPython's pystate.c. Each task starts with datastack_chunk == NULL so the

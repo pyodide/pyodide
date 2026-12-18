@@ -6,7 +6,6 @@ import { type InFuncType } from "./streams";
 import { type RuntimeEnv } from "./environments";
 import type { initializeNodeSockFS } from "./fs/nodesockfs";
 import { SnapshotConfig } from "./snapshot";
-import { ResolvablePromise } from "./common/resolveable";
 import { PackageManager } from "./load-package";
 /**
  * @docgroup pyodide.ffi
@@ -181,7 +180,7 @@ declare global {
     ptr: number,
     jsargs: any[],
     num_pos_args: number,
-    kwargs_names: string[],
+    kwargs_names: string[] | undefined,
     num_kwargs: number,
   ) => any;
   export const __iscoroutinefunction: (a: number) => number;
@@ -474,7 +473,7 @@ export type PackageLoadMetadata = {
   normalizedName: string;
   channel: string;
   depends: string[];
-  done: ResolvablePromise;
+  done: PromiseWithResolvers<void>;
   installPromise?: Promise<void>;
   packageData: LockfilePackage;
 };
@@ -500,6 +499,7 @@ export interface API {
   getTypeTag: (o: any) => string;
   inTestHoist?: boolean;
   on_fatal?: (e: any) => void;
+  on_exit?: (e: any) => void;
   _skip_unwind_fatal_error?: boolean;
   capture_stderr: () => void;
   restore_stderr: () => string;
@@ -569,7 +569,6 @@ export interface API {
     snapshotDeserializer?: (obj: any) => any,
   ) => PyodideAPI;
   syncUpSnapshotLoad3(conf: SnapshotConfig): void;
-  abortSignalAny: (signals: AbortSignal[]) => AbortSignal;
   version: string;
   abiVersion: string;
   pyVersionTuple: [number, number, number];

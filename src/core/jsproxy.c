@@ -28,7 +28,6 @@
  * possible by subclassing PyType with a different tp_dealloc method).
  */
 
-#define PY_SSIZE_T_CLEAN
 #include "Python.h"
 #include "python_unexposed.h"
 
@@ -624,6 +623,14 @@ JsProxy_SetAttr(PyObject* self, PyObject* attr, PyObject* pyvalue)
 
   const char* key = PyUnicode_AsUTF8(attr);
   FAIL_IF_NULL(key);
+
+  // Respect Python data descriptors before forwarding assignments to
+  // JavaScript. In particular, JsException inherits exception state
+  // descriptors from BaseException after JsProxy in its MRO.
+  PyObject* descr = _PyType_Lookup(Py_TYPE(self), attr); // borrowed
+  if (descr != NULL && Py_TYPE(descr)->tp_descr_set != NULL) {
+    return PyObject_GenericSetAttr(self, attr, pyvalue);
+  }
 
   if (strncmp(key, "__", 2) == 0) {
     // Avoid creating reference loops between Python and JavaScript with js
@@ -1705,10 +1712,10 @@ JsArray_extend_by_python_iterable(JsVal jsarray, PyObject* iterable)
   FAIL_RETURN_VALUE(-1);
 
   if (PyList_CheckExact(iterable) || PyTuple_CheckExact(iterable)) {
-    iterable = PySequence_Fast(iterable, "argument must be iterable");
-    if (!iterable)
-      return -1;
-    Py_ssize_t n = PySequence_Fast_GET_SIZE(iterable);
+    DECLARE_PY_OBJECT(seq);
+    seq = PySequence_Fast(iterable, "argument must be iterable");
+    FAIL_IF_NULL(seq);
+    Py_ssize_t n = PySequence_Fast_GET_SIZE(seq);
     if (n == 0) {
       /* short circuit when iterable is empty */
       return 0;
@@ -1719,22 +1726,23 @@ JsArray_extend_by_python_iterable(JsVal jsarray, PyObject* iterable)
      * before calling PySequence_Fast_ITEMS.
      */
     /* populate the end of self with iterable's items */
-    PyObject** src = PySequence_Fast_ITEMS(iterable);
-    for (int i = 0; i < n; i++) {
+    PyObject** src = PySequence_Fast_ITEMS(seq);
+    for (Py_ssize_t i = 0; i < n; i++) {
       JsVal jsval = python2js(src[i]);
       FAIL_IF_JS_ERROR(jsval);
       JsvArray_Push(jsarray, jsval);
     }
   } else {
-    Py_INCREF(iterable);
     DECLARE_PY_OBJECT(it);
     it = PyObject_GetIter(iterable);
+    FAIL_IF_NULL(it);
     PyObject* (*iternext)(PyObject*);
     iternext = *Py_TYPE(it)->tp_iternext;
 
     /* Run iterator to exhaustion. */
     for (;;) {
-      PyObject* item = iternext(it);
+      DECLARE_PY_OBJECT(item);
+      item = iternext(it);
       if (item == NULL) {
         if (PyErr_Occurred()) {
           if (PyErr_ExceptionMatches(PyExc_StopIteration))
@@ -3040,7 +3048,7 @@ JsObjMap_length(PyObject* self)
 
 // A helper method for JsObjMap_subscript.
 EM_JS_VAL(JsVal, JsObjMap_subscript_js, (JsVal obj, JsVal key), {
-  if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+  if (!Object.hasOwn(obj, key)) {
     return Module.error;
   }
   return obj[key];
@@ -3080,7 +3088,7 @@ JsObjMap_ass_subscript_js,
 (JsVal obj, JsVal key, JsVal value),
 {
   if(value === Module.error) {
-    if (!Object.prototype.hasOwnProperty.call(obj, key)) {
+    if (!Object.hasOwn(obj, key)) {
       return -1;
     }
     delete obj[key];
@@ -3123,7 +3131,7 @@ JsObjMap_ass_subscript(PyObject* self, PyObject* pykey, PyObject* pyvalue)
 }
 
 EM_JS_NUM(int, JsObjMap_contains_js, (JsVal obj, JsVal key), {
-  return Object.prototype.hasOwnProperty.call(obj, key);
+  return Object.hasOwn(obj, key);
 });
 
 static int
@@ -3780,13 +3788,13 @@ static PyObject*
 JsProxy_create_subtype(int flags)
 {
   // Make sure these stack allocations are large enough to fit!
-  PyType_Slot slots[20];
+  PyType_Slot slots[48];
   int cur_slot = 0;
-  PyMethodDef methods[50];
+  PyMethodDef methods[64];
   int cur_method = 0;
-  PyMemberDef members[5];
+  PyMemberDef members[8];
   int cur_member = 0;
-  PyGetSetDef getsets[5];
+  PyGetSetDef getsets[8];
   int cur_getset = 0;
 
   methods[cur_method++] = JsProxy_bind_sig_MethodDef;
@@ -4308,12 +4316,19 @@ EM_JS_NUM(int, JsProxy_compute_typeflags, (JsVal obj, bool is_py_json), {
    *
    * Firefox respects this and has DOMException.stack. But Safari and Chrome do
    * not. Hence the special check here for DOMException.
+   *
+   * Native errors may also lack a stack. Safari doesn't define
+   * Error.prototype.stack and only adds an own stack property when the error
+   * is created with JavaScript frames on the stack, so e.g. the TypeError that
+   * a failed fetch() rejects with has no stack. Native errors always have the
+   * "[object Error]" type tag, so we accept that too.
    */
   SET_FLAG_IF(
     IS_ERROR,
     hasProperty(obj, "name") &&
       hasProperty(obj, "message") &&
-      (hasProperty(obj, "stack") || constructorName === "DOMException") &&
+      (hasProperty(obj, "stack") || typeTag === "[object Error]" ||
+       constructorName === "DOMException") &&
       !(type_flags & (IS_CALLABLE | IS_BUFFER))
   );
 
@@ -4404,6 +4419,12 @@ JsProxy_create_objmap(JsVal object, int flags)
 {
   bool is_py_json = !!(flags & OBJMAP_PY_JSON);
   int typeflags = JsProxy_compute_typeflags(object, is_py_json);
+  if (typeflags == -1) {
+    fail_test();
+    PyErr_SetString(internal_error,
+                    "Internal error occurred in JsProxy_compute_typeflags");
+    return NULL;
+  }
   if ((flags & OBJMAP_HEREDITARY) && INCLUDE_OBJMAP_METHODS(typeflags)) {
     typeflags |= IS_OBJECT_MAP;
   }

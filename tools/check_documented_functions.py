@@ -4,20 +4,18 @@ import difflib
 import sys
 from pathlib import Path
 
-from sphinx.ext.intersphinx import fetch_inventory
+from sphinx.util.inventory import InventoryFile
 
 PYODIDE_ROOT = Path(__file__).parents[1]
 DOCS_DIR = PYODIDE_ROOT / "docs"
 EXPECTED_DOCS_FILE = DOCS_DIR / "expected_js_docs.txt"
 
 
-class App:
-    srcdir = DOCS_DIR / "_build/html/"
-    config = None
+OBJECTS_INV = DOCS_DIR / "_build/html/objects.inv"
 
 
 def check_list():
-    inv = fetch_inventory(App, "https://example.com", "objects.inv")
+    inv = InventoryFile.loads(OBJECTS_INV.read_bytes(), uri="https://example.com").data
     res = []
     for category, entries in inv.items():
         if entries is None:

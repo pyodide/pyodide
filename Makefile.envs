@@ -14,7 +14,7 @@ export RUST_TOOLCHAIN ?= 1.97.1
 export RUSTFLAGS =
 
 # URL to the prebuilt packages
-export PYODIDE_PREBUILT_PACKAGES_BASE=https://github.com/pyodide/pyodide-recipes/releases/download/314-20260911
+export PYODIDE_PREBUILT_PACKAGES_BASE=https://github.com/pyodide/pyodide-recipes/releases/download/314-20261209
 export PYODIDE_PREBUILT_PACKAGES_URL=$(PYODIDE_PREBUILT_PACKAGES_BASE)/packages.tar.gz
 export PYODIDE_PREBUILT_PACKAGES_LOCKFILE=$(PYODIDE_PREBUILT_PACKAGES_BASE)/pyodide-lock.json
 export ENABLE_PREBUILT_PACKAGES ?= 0
@@ -100,6 +100,7 @@ export PYZIP_JS_STUBS=\
 
 export PYCOMPILE_EXCLUDE_FILES=\
 	RobotRaconteur- \
+	anyio- \
 	astropy- \
 	opencv_python- \
 	test-
@@ -180,6 +181,7 @@ export MAIN_MODULE_LDFLAGS_COMMON= $(LDFLAGS_BASE) \
 	-s STACK_SIZE=10MB \
 	-s EXPORTED_FUNCTIONS='$(EXPORTS)' \
 	-sEXPORTED_RUNTIME_METHODS='$(EXPORTED_RUNTIME_METHODS)' \
+	--js-library=src/core/libjsverror.js \
 	\
 	-lpython$(PYMAJOR).$(PYMINOR)$(CPYTHON_ABI_FLAGS) \
 	-lffi \
@@ -215,7 +217,6 @@ export MAIN_MODULE_LDFLAGS= $(MAIN_MODULE_LDFLAGS_COMMON) \
 	-lhtml5.js \
 	-lhtml5_webgl.js \
 	-lsdl.js \
-	--js-library=src/core/libjsverror.js \
 	-sMAX_WEBGL_VERSION=2  \
 	-sGL_WORKAROUND_SAFARI_GETCONTEXT_BUG=0 \
 	-Wl,--wrap=__syscall_connect \
@@ -246,6 +247,8 @@ EXPORTS=_main \
    ,_print_stderr \
    \
    ,_PyBuffer_Release \
+   ,__Py_emscripten_signal_clock \
+   ,__Py_emscripten_signal_in_memory \
    ,_Py_DecRef \
    ,_PyDict_New \
    ,_PyDict_SetItem \
@@ -307,9 +310,14 @@ ifeq ($(DISABLE_DYLINK), 1)
 		,HEAPU64 \
 		,HEAPF32 \
 		,HEAPF64
+	# We need to prevent falling back to the JS call trampoline because
+	# it would break stack switching. So we force the linker to keep
+	# getWasmTrampolineModule though it is only called from JS.
+	# Remove with Python 3.16
 	export MAIN_MODULE_LDFLAGS= $(MAIN_MODULE_LDFLAGS_COMMON) \
 		-s ALLOW_TABLE_GROWTH \
-		-sERROR_ON_UNDEFINED_SYMBOLS=0
+		-sERROR_ON_UNDEFINED_SYMBOLS=0 \
+		-Wl,-u,__em_js__getWasmTrampolineModule
 
 endif
 

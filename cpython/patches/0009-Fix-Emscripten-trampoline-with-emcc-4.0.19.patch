@@ -1,7 +1,7 @@
 From 51f7d78ac5d156890f69aa54d2abb6c76e4223e7 Mon Sep 17 00:00:00 2001
 From: Hood Chatham <roberthoodchatham@gmail.com>
 Date: Fri, 20 Feb 2026 13:04:21 +0100
-Subject: [PATCH 09/10] Fix Emscripten trampoline with emcc >= 4.0.19
+Subject: [PATCH 09/11] Fix Emscripten trampoline with emcc >= 4.0.19
 
 This undoes a change made as a part of PR 137470. We add an `emscripten_trampoline`
 field in `pycore_runtime_structs.h` and initialize it from JS initialization code with

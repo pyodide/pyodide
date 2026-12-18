@@ -150,9 +150,9 @@
         const ps2 = "... ";
 
         async function lock() {
-          let resolve;
           const ready = term.ready;
-          term.ready = new Promise((res) => (resolve = res));
+          const { promise, resolve } = Promise.withResolvers();
+          term.ready = promise;
           await ready;
           return resolve;
         }
@@ -243,22 +243,25 @@
           term.error(s.trimEnd());
         };
         term.ready = Promise.resolve();
-        pyodide._api.on_fatal = async (e) => {
-          if (e.name === "Exit") {
-            term.error(e);
-            term.error("Pyodide exited and can no longer be used.");
-          } else {
-            term.error(
-              "Pyodide has suffered a fatal error. Please report this to the Pyodide maintainers.",
-            );
-            term.error("The cause of the fatal error was:");
-            term.error(e);
-            term.error("Look in the browser console for more details.");
-          }
+        async function pauseTerminal() {
           await term.ready;
           term.pause();
           await sleep(15);
           term.pause();
+        }
+        pyodide._api.on_exit = async (e) => {
+          term.error(e);
+          term.error("Pyodide exited and can no longer be used.");
+          await pauseTerminal();
+        };
+        pyodide._api.on_fatal = async (e) => {
+          term.error(
+            "Pyodide has suffered a fatal error. Please report this to the Pyodide maintainers.",
+          );
+          term.error("The cause of the fatal error was:");
+          term.error(e);
+          term.error("Look in the browser console for more details.");
+          await pauseTerminal();
         };
 
         const searchParams = new URLSearchParams(window.location.search);

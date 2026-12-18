@@ -19,9 +19,168 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
+  virtual environment on Windows.
+  {pr}`6630`
+
 - {{ Breaking }} Removed support for JSPI with Node 20. This support used an
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
+
+- {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
+  119, Safari 17.4, and Node.js 22.3.
+  {pr}`6465` {pr}`6637` {pr}`6658`
+
+- {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
+  of a fatal error, Pyodide will raise a `JsException` wrapping the
+  `WebAssembly.SuspendError` that the browser engine raises.
+  {pr}`6580`
+
+- {{ Update }} Upgraded libffi to 3.8.1. This fixes `ctypes` calls and
+  callbacks failing once the WebAssembly heap has grown past 2 GiB.
+  {pr}`6560`
+
+- {{ Feature }} The `sqlite3` module now supports loadable extensions:
+  `sqlite3.Connection.enable_load_extension()` and
+  `sqlite3.Connection.load_extension()` are now available.
+  {pr}`6533`
+
+- {{ Enhancement }} JSPI is now tested on Firefox, which enables it by default
+  since Firefox 160.
+  {pr}`6572`
+
+- {{ Fix }} JavaScript errors without a `stack` property are now converted to
+  `JsException`.
+  {pr}`6653`
+
+- {{ Fix }} The command line runner now exits with the status passed to
+  `os._exit()` when it is called from an `atexit` handler, from an event loop
+  callback, or from a finalizer that runs at exit.
+  {pr}`6596`
+
+- {{ Fix }} The command line runner now finalizes the interpreter after an
+  uncaught exception, so `atexit` handlers run and buffered output is flushed.
+  {pr}`6596`
+
+- {{ Fix }} In Node.js, the default standard streams now work when
+  `process.stdout`, `process.stderr` or `process.stdin` are not backed by a file
+  descriptor, e.g., in a worker thread. Previously, printing (including the
+  messages printed by `loadPackage`) raised `OSError: [Errno 29] I/O error`.
+  In this case, stdin is now treated as empty and reading from it returns EOF.
+  {pr}`6555`
+
+### JavaScript API
+
+- {{ Fix }} {js:func}`~pyodide.loadPackage` now rejects with an
+  `AggregateError` if one or more packages fail to load instead of only logging
+  the errors. Successfully loaded packages are not rolled back. This also
+  prevents `micropip.install()` from reporting a successful lockfile
+  installation when a package failed to install.
+  {pr}`6579`
+
+- {{ Enhancement }} Added a `maxMemoryBytes` option to {js:func}`~exports.loadPyodide`
+  that caps how far the WebAssembly heap of that instance may grow. Once the
+  total heap reaches the limit, further allocations fail with a `MemoryError`.
+  {pr}`6483`
+
+- {{ Fix }} {js:func}`~exports.loadPyodide` now rejects when `pyodide.asm.wasm`
+  fails to load or instantiate. Before, it never settled.
+  {pr}`6584`
+
+- {{ Fix }} When the request for the lock file fails with an HTTP error, or
+  returns something that isn't JSON, {js:func}`~exports.loadPyodide` now
+  rejects saying which file failed and why. Before, it parsed the error page
+  as JSON and rejected with a bare `SyntaxError`.
+  {pr}`6615`
+
+- {{ API }} `pyodide.registerComlink()` is deprecated and has no effect. It
+  never worked as intended: Comlink proxies were always detected like ordinary
+  JavaScript objects.
+  {pr}`6541`
+
+- {{ Fix }} Concurrent calls to {js:func}`~pyodide.loadPackage` with
+  `messageCallback` or `errorCallback` no longer race on shared callback state,
+  misroute log messages between calls, or leak callbacks to subsequent calls.
+  {pr}`6641`
+- {{ Fix }} Fixed an infinite loop and buffer over-read in
+  {js:func}`~pyodide.setStdin` when a custom `stdin` callback returns numeric
+  character codes, and returned immediately on zero-length reads.
+  {pr}`6636`
+
+### Python API
+
+- {{ Fix }} Tracebacks for code run with a `filename` now show carets under the
+  right characters when the source was indented.
+  {pr}`6576`
+
+- {{ Fix }} {py:func}`pyodide.code.eval_code` with
+  `return_mode="last_expr_or_assign"` now returns `None` instead of raising a
+  `NameError` when the last statement is a bare annotation such as `x: int`.
+  {pr}`6583`
+
+- {{ Fix }} `pyfetch` raises `OSError` again instead of `AbortError` when a
+  request fails for a reason other than an abort, such as a network or CORS
+  error. When reading the body of a `FetchResponse` fails the same way, its
+  methods now raise `OSError` instead of `AttributeError`.
+  {pr}`6601`
+
+- {{ Fix }} {py:func}`pyodide.code.relaxed_call` and
+  `PyProxy.callRelaxed` now work on callables that are not hashable,
+  such as instances of a dataclass that defines `__call__`.
+  {pr}`6589`
+
+### Python / JavaScript type conversions
+
+- {{ Fix }} Fixed a memory leak that could occur when a JavaScript error passed
+  through Python exception-handling code.
+  {pr}`6578`
+
+- {{ Enhancement }} Pyodide now supports `Float16Array`. It will translate half
+  float Python buffers into `Float16Array` and vice versa. Converting a half
+  float buffer requires a JavaScript runtime with `Float16Array` support.
+  {pr}`6005`
+
+- {{ Performance }} The internal "no value" sentinel used during Python to
+  JavaScript conversion is now a wasm-gc object, like the error sentinel. This
+  means checking for it no longer requires calling out to JavaScript.
+  {pr}`6519`
+
+- {{ Fix }} `toJs()` no longer raises a `ConversionError` for dictionary keys
+  that are also properties of `Object.prototype`, such as `toString` or
+  `constructor`.
+  {pr}`6566`
+
+- {{ Fix }} Fixed a stack buffer overflow in `JsProxy` subtype creation when
+  wrapping JavaScript objects that combine many traits (such as `Array`,
+  iterator, map-like, thenable, and error properties).
+  {pr}`6650`
+- {{ Fix }} Calling `throw()` on a JavaScript iterator obtained from a
+  `PyProxy` iterable no longer triggers a fatal error and now propagates the
+  thrown error to the caller while cleaning up the underlying Python iterator.
+  {pr}`6639`
+
+- {{ Fix }} Converting a big endian 64 bit integer buffer to JavaScript no
+  longer corrupts values such as `-1` in Safari and Bun. The byte swap went
+  through a `float64`, and JavaScriptCore replaces any value whose bytes look
+  like a NaN with a canonical NaN.
+  {pr}`6646`
+
+- {{ Fix }} Converting a `ctypes` array to JavaScript no longer returns the
+  first element repeated. `ctypes` does not fill in the strides of its buffers,
+  which Pyodide assumed were always present.
+  {pr}`6645`
+
+- {{ Fix }} Extending or concatenating a JavaScript `Array` proxy from Python
+  (`extend()`, `+`, `+=`) with a non-iterable now raises `TypeError` instead of
+  crashing WebAssembly, and no longer leaks references to the iterable or its
+  yielded elements.
+  {pr}`6660`
+
+## Version 314.0.8
+
+_November 13, 2026_
+
+### General
 
 - {{ Fix }} Fixed a fatal error when using pybind11 extensions that acquire the
   GIL. PyBind11 caches a thread state in a TLS variable, which since we only
@@ -37,16 +196,6 @@ myst:
   {pr}`6552`
 
 ### JavaScript API
-
-- {{ Enhancement }} Added a `maxMemoryBytes` option to {js:func}`~exports.loadPyodide`
-  that caps how far the WebAssembly heap of that instance may grow. Once the
-  total heap reaches the limit, further allocations fail with a `MemoryError`.
-  {pr}`6483`
-
-- {{ API }} `pyodide.registerComlink()` is deprecated and has no effect. It
-  never worked as intended: Comlink proxies were always detected like ordinary
-  JavaScript objects.
-  {pr}`6541`
 
 - {{ Fix }} Fixed a `SystemError` caused by `pyodide.setDebug(true)`.
   {pr}`6524`
@@ -76,11 +225,6 @@ myst:
 
 ### Python / JavaScript type conversions
 
-- {{ Enhancement }} Pyodide now supports `Float16Array`. It will translate half
-  float Python buffers into `Float16Array` and vice versa. Converting a half
-  float buffer requires a JavaScript runtime with `Float16Array` support.
-  {pr}`6005`
-
 - {{ Fix }} Fixed `toJs()` conversion of a dictionary with a list inside with a
   circular reference to the outer dictionary.
   {pr}`6550`
@@ -97,17 +241,21 @@ myst:
   buffer to JavaScript with `toJs()`.
   {pr}`6497`
 
-- {{ Performance }} The internal "no value" sentinel used during Python to
-  JavaScript conversion is now a wasm-gc object, like the error sentinel. This
-  means checking for it no longer requires calling out to JavaScript.
-  {pr}`6519`
-
 ### `python` CLI entrypoint
 
 - {{ Fix }} The Windows `python` CLI now handles paths across multiple drive
   letters by mounting referenced drives at distinct virtual roots such as `/c`
   and `/d`.
   {pr}`6467`
+
+### Build system
+
+- {{ Fix }} The cross-build environment now ships pkg-config files for Python
+  (`python-3.14.pc`, `python3.pc`) in the directory
+  that `sysconfig.get_config_var("LIBPC")` points to. Before, build systems
+  like meson that look Python up via pkg-config could pick up the host
+  system's Python headers.
+  {pr}`6556`
 
 ## Version 314.0.7
 

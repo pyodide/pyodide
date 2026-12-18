@@ -4,7 +4,6 @@
 import {
   calculateDirname,
   loadScript,
-  initNodeModules,
   resolvePath,
   loadLockFile,
   calculateInstallBaseUrl,
@@ -262,8 +261,6 @@ export type PyodideConfigWithDefaults = Required<PyodideConfig>;
 async function initializeConfiguration(
   options: PyodideConfig = {},
 ): Promise<PyodideConfigWithDefaults> {
-  await initNodeModules();
-
   if (options.lockFileContents && options.lockFileURL) {
     throw new Error("Can't pass both lockFileContents and lockFileURL");
   }
@@ -280,7 +277,11 @@ async function initializeConfiguration(
 
   if (!options.lockFileContents) {
     const lockFileURL = options.lockFileURL ?? indexURL + "pyodide-lock.json";
-    options.lockFileContents = loadLockFile(lockFileURL);
+    const lockFile = loadLockFile(lockFileURL);
+    // Prevent an unhandled rejection (which ends Node) if loading fails before
+    // it is awaited; the failure reaches loadPyodide through packageIndexReady.
+    lockFile.catch(() => {});
+    options.lockFileContents = lockFile;
     // packageBaseUrl isn't present, try using base location of lockFileUrl. If
     // lockFileURL is relative, use location as the base URL.
     options.packageBaseUrl ??= calculateInstallBaseUrl(lockFileURL);
@@ -379,7 +380,11 @@ async function instantiatePyodideModule(
   createPyodideModule: CreatePyodideModuleFn,
   emscriptenSettings: EmscriptenSettings,
 ): Promise<PyodideModule> {
-  const module = await createPyodideModule(emscriptenSettings);
+  // instantiateWasmFailed only ever rejects.
+  const module = (await Promise.race([
+    createPyodideModule(emscriptenSettings),
+    emscriptenSettings.instantiateWasmFailed,
+  ])) as PyodideModule;
 
   // Handle early exit
   if (emscriptenSettings.exitCode !== undefined) {

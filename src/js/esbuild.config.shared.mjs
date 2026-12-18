@@ -1,5 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 const DEBUG = !!process.env.PYODIDE_DEBUG_JS;
 
@@ -15,7 +15,7 @@ const DEBUG = !!process.env.PYODIDE_DEBUG_JS;
 // TODO: Fix.
 const DISABLE_INSTANTIATE_WASM = !!process.env.PYODIDE_SOURCEMAP;
 
-const __dirname = dirname(new URL(import.meta.url).pathname);
+const __dirname = import.meta.dirname;
 
 const makefileEnvs = readFileSync(
   join(__dirname, "..", "..", "Makefile.envs"),
@@ -83,20 +83,6 @@ export const config = ({
 }) => ({
   entryPoints: [join(__dirname, input + ".ts")],
   outfile: dest(output),
-  external: [
-    "node:child_process",
-    "node:crypto",
-    "node:fs",
-    "node:fs/promises",
-    "node:path",
-    "node:tty",
-    "node:url",
-    "node:vm",
-    "node:net",
-    "node:tls",
-    "node:stream",
-    "ws",
-  ],
   define: { ...DEFINES, ...Object.fromEntries(toDefines(extraDefines ?? {})) },
   minify: !DEBUG,
   keepNames: true,
