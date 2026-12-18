@@ -19,6 +19,9 @@ myst:
 
 ### General
 
+- {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
+  now returns a `email.message.Message` object instead of a `dict`. {pr}`6303`
+
 - {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
   virtual environment on Windows.
   {pr}`6630`
