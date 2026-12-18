@@ -687,7 +687,6 @@ class TestPyxhr:
     def test_xhr_response_properties(self, selenium, xhr_urls):
         @run_in_pyodide
         def inner(selenium, url):
-            import http.client
 
             from pyodide.http import pyxhr
 
@@ -705,7 +704,6 @@ class TestPyxhr:
     def test_xhr_headers_case_insensitive(self, selenium, xhr_urls):
         @run_in_pyodide
         def inner(selenium, url):
-            import http.client
 
             from pyodide.http import pyxhr
 

@@ -117,8 +117,8 @@ class XHRResponse:
     def _parse_headers(self) -> "email.message.Message":
         """Parse response headers from XMLHttpRequest into an HTTPMessage."""
         # http / email is expensive to import, so only import it when it is needed
-        import email.parser
         import email.message
+        import email.parser
 
         headers_str = self._xhr.getAllResponseHeaders()
         if not headers_str:
