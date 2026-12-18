@@ -61,14 +61,13 @@
 #define IS_ARRAY_LIKE       (1 << 13)
 #define IS_TYPEDARRAY       (1 << 14)
 #define IS_DOUBLE_PROXY     (1 << 15)
-#define IS_OBJECT_MAP       (1 << 16)
-#define IS_ASYNC_ITERABLE   (1 << 17)
-#define IS_GENERATOR        (1 << 18)
-#define IS_ASYNC_GENERATOR  (1 << 19)
-#define IS_ASYNC_ITERATOR   (1 << 20)
-#define IS_ERROR            (1 << 21)
-#define IS_PY_JSON_DICT     (1 << 22)
-#define IS_PY_JSON_SEQUENCE (1 << 23)
+#define IS_ASYNC_ITERABLE   (1 << 16)
+#define IS_GENERATOR        (1 << 17)
+#define IS_ASYNC_GENERATOR  (1 << 18)
+#define IS_ASYNC_ITERATOR   (1 << 19)
+#define IS_ERROR            (1 << 20)
+#define IS_PY_JSON_DICT     (1 << 21)
+#define IS_PY_JSON_SEQUENCE (1 << 22)
 // clang-format on
 
 _Py_IDENTIFIER(get_event_loop);
@@ -143,16 +142,11 @@ struct ExceptionFields
   char suppress_context;
 };
 
-struct ObjectMapFields
-{
-  bool hereditary;
-};
-
 // clang-format off
 
 // dict field needs to be in same position as it is in PyBaseExceptionObject.
 // In between we have a union with the extra fields that are used by just by one
-// of JsBuffer, JsCallable, or JsObjectMap
+// of JsBuffer or JsCallable
 
 typedef struct
 {
@@ -164,7 +158,6 @@ typedef struct
       union {
         struct BufferFields bf;
         struct MethodFields mf;
-        struct ObjectMapFields omf;
       } tf;
     };
   };
@@ -194,31 +187,20 @@ _Static_assert(offsetof(PyBaseExceptionObject, dict) == offsetof(JsProxy, dict),
 #define JsBuffer_ITEMSIZE(x) (((JsProxy*)x)->tf.bf.itemsize)
 #define JsBuffer_CHECK_ASSIGNMENTS(x) (((JsProxy*)x)->tf.bf.check_assignments)
 
-#define JsObjMap_HEREDITARY(x) (((JsProxy*)x)->tf.omf.hereditary)
-
 int
 JsProxy_getflags(PyObject* self)
 {
   return ((JsProxy*)self)->js_type_flags;
 }
 
-#define OBJMAP_HEREDITARY 1
-#define OBJMAP_PY_JSON 2
+#define OBJMAP_PY_JSON 1
 
 static int
 JsProxy_get_objmap_flags(PyObject* self)
 {
   int flags = JsProxy_getflags(self);
   bool py_json = !!(flags & (IS_PY_JSON_DICT | IS_PY_JSON_SEQUENCE));
-  bool objmap_hereditary = (flags & IS_OBJECT_MAP) && JsObjMap_HEREDITARY(self);
-  int result = 0;
-  if (py_json) {
-    result |= OBJMAP_PY_JSON;
-  }
-  if (objmap_hereditary) {
-    result |= OBJMAP_HEREDITARY;
-  }
-  return result;
+  return py_json ? OBJMAP_PY_JSON : 0;
 }
 
 int
@@ -2956,51 +2938,6 @@ static PyMethodDef JsProxy_finally_MethodDef = {
 };
 
 static PyObject*
-JsProxy_as_object_map(PyObject* self,
-                      PyObject* const* args,
-                      Py_ssize_t nargs,
-                      PyObject* kwnames)
-{
-  static bool warned = false;
-  if (!warned) {
-    warned = true;
-    // Use RuntimeWarning not DeprecationWarning because DeprecationWarning is
-    // hidden by default and therefore useless.
-    if (PyErr_WarnEx(
-          PyExc_RuntimeWarning,
-          "JsProxy.as_object_map() is deprecated. Use as_py_json() instead.",
-          1) == -1) {
-      return NULL;
-    }
-  }
-  static const char* const _keywords[] = { "hereditary", 0 };
-  static struct _PyArg_Parser _parser = {
-    .format = "|$p:as_object_map",
-    .keywords = _keywords,
-  };
-  bool hereditary = false;
-  if (!_PyArg_ParseStackAndKeywords(
-        args, nargs, kwnames, &_parser, &hereditary)) {
-    return NULL;
-  }
-
-  FAIL_RETURN_VALUE(NULL);
-  int type_flags = IS_OBJECT_MAP;
-  PyObject* proxy = JsProxy_create_with_type(
-    type_flags, JsProxy_VAL(self), JsMethod_THIS(self), NULL);
-  FAIL_IF_NULL(proxy);
-  JsObjMap_HEREDITARY(proxy) = hereditary;
-
-  return proxy;
-}
-
-static PyMethodDef JsProxy_as_object_map_MethodDef = {
-  "as_object_map",
-  (PyCFunction)JsProxy_as_object_map,
-  METH_FASTCALL | METH_KEYWORDS
-};
-
-static PyObject*
 JsProxy_as_py_json(PyObject* self, PyObject* _unused)
 {
   int flags = JsProxy_getflags(self);
@@ -3814,7 +3751,7 @@ JsProxy_create_subtype(int flags)
 
   int tp_flags = Py_TPFLAGS_DEFAULT;
 
-  bool objmap = (flags & (IS_OBJECT_MAP | IS_PY_JSON_DICT));
+  bool objmap = (flags & IS_PY_JSON_DICT);
   int mapping_flags = HAS_GET | HAS_LENGTH | IS_ITERABLE;
   bool mapping = (flags & mapping_flags) == mapping_flags;
   bool mutable_mapping = mapping && (flags & HAS_SET);
@@ -4064,7 +4001,6 @@ skip_container_slots:
     methods[cur_method++] = JsDoubleProxy_unwrap_MethodDef;
   }
   if (INCLUDE_OBJMAP_METHODS(flags)) {
-    methods[cur_method++] = JsProxy_as_object_map_MethodDef;
     methods[cur_method++] = JsProxy_as_py_json_MethodDef;
   }
   if (flags & (IS_ARRAY | IS_ARRAY_LIKE)) {
@@ -4183,8 +4119,6 @@ skip_container_slots:
     abc = MutableMapping;
   } else if (mapping) {
     abc = Mapping;
-  } else if (flags & IS_OBJECT_MAP) {
-    abc = MutableMapping;
   }
   if (abc) {
     DECLARE_PY_OBJECT(register_result);
@@ -4424,9 +4358,6 @@ JsProxy_create_objmap(JsVal object, int flags)
     PyErr_SetString(internal_error,
                     "Internal error occurred in JsProxy_compute_typeflags");
     return NULL;
-  }
-  if ((flags & OBJMAP_HEREDITARY) && INCLUDE_OBJMAP_METHODS(typeflags)) {
-    typeflags |= IS_OBJECT_MAP;
   }
   return JsProxy_create_with_type(typeflags, object, Jsv_undefined, NULL);
 }
@@ -4681,7 +4612,6 @@ jsproxy_init(PyObject* core_module)
   AddFlag(IS_ARRAY_LIKE);
   AddFlag(IS_TYPEDARRAY);
   AddFlag(IS_DOUBLE_PROXY);
-  AddFlag(IS_OBJECT_MAP);
   AddFlag(IS_ASYNC_ITERABLE);
   AddFlag(IS_GENERATOR);
   AddFlag(IS_ASYNC_GENERATOR);

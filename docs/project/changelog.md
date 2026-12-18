@@ -123,6 +123,9 @@ myst:
 
 ### Python / JavaScript type conversions
 
+- {{ Breaking }} Removed the deprecated `JsProxy.as_object_map()`. Use
+  {py:meth}`JsProxy.as_py_json() <pyodide.ffi.JsProxy.as_py_json>` instead.
+
 - {{ Fix }} Fixed a memory leak that could occur when a JavaScript error passed
   through Python exception-handling code.
   {pr}`6578`
