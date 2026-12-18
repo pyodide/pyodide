@@ -19,6 +19,14 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
+  virtual environment on Windows.
+  {pr}`6630`
+
+- {{ Breaking }} Removed support for JSPI with Node 20. This support used an
+  early version of the JSPI proposal. Node 20 is end of life since March 2026.
+  {pr}`6465`
+
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
   119, Safari 17.4, and Node.js 22.3.
   {pr}`6465` {pr}`6637` {pr}`6658`
@@ -167,6 +175,9 @@ myst:
   crashing WebAssembly, and no longer leaks references to the iterable or its
   yielded elements.
   {pr}`6660`
+
+- {{ Fix }} Fixed a bug where SystemError was thrown when a JS iterator's next() returns null.
+  {pr}`6635`
 
 - {{ Fix }} Calling `bind_sig()`, `as_object_map()`, or `as_py_json()` on
   non-callable `JsProxy` objects (such as buffers, errors, or object maps) no
