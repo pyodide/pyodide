@@ -597,15 +597,43 @@ export class PyodideAPI_ {
    *
    * @param path The absolute path in the Emscripten file system to mount OPFS.
    * If the directory does not exist, it will be created. If it does exist, it must be empty.
+   * @param options Set `live` for lazy access and live directory operations from
+   * Python running in `runPythonAsync()` on a runtime with JSPI.
    */
-  static async mountOPFS(path: string): Promise<void> {
-    if (!navigator?.storage?.getDirectory) {
+  static async mountOPFS(
+    path: string,
+    options?: { live?: boolean },
+  ): Promise<void> {
+    if (!globalThis.navigator?.storage?.getDirectory) {
       throw new Error("OPFS is not supported in this environment");
+    }
+
+    if (options?.live) {
+      if (
+        typeof FileSystemFileHandle === "undefined" ||
+        !("createSyncAccessHandle" in FileSystemFileHandle.prototype)
+      ) {
+        throw new Error("Live OPFS requires a dedicated Web Worker");
+      }
+      if (!Reflect.has(WebAssembly, "Suspending")) {
+        throw new Error("Live OPFS requires JSPI");
+      }
+      if (!navigator.locks) {
+        throw new Error("Live OPFS requires the Web Locks API");
+      }
+      if (!path.startsWith("/") || Module.PATH.normalize(path) === "/") {
+        throw new Error("Live OPFS requires an absolute mount path below /");
+      }
     }
 
     ensureMountPathExists(path);
 
     const opfsHandle = await navigator.storage.getDirectory();
+
+    if (options?.live) {
+      Module.API.liveOPFS.mount(path, opfsHandle);
+      return;
+    }
 
     Module.FS.mount(Module.FS.filesystems.OPFS_WORKER_FS, { opfsHandle }, path);
 

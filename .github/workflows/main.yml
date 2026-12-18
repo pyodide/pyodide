@@ -300,6 +300,33 @@ jobs:
     defaults: *build-core-defaults
     steps: *build-core-steps
 
+  test-live-opfs:
+    name: Test live OPFS in browser workers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    needs: [build-core-linux, get_python_version]
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ needs.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: core-build-Linux
+          path: ./dist/
+      - name: Install browser test dependencies
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium firefox
+      - name: Run live OPFS tests
+        run: |
+          python -m pytest --runner playwright --runtime chrome,firefox \
+            src/tests/test_filesystem_webworker.py -k live_opfs
+
   test-core:
     name: Test core (${{ matrix.browser }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}

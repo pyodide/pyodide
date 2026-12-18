@@ -61,6 +61,35 @@ pyodide.runPython("import os; print(os.listdir('/mnt'))");
 // ==> The list of files in the Node working directory
 ```
 
+## Live OPFS in a web worker
+
+In a dedicated web worker that supports JavaScript Promise Integration (JSPI),
+pass `{ live: true }` to {js:func}`pyodide.mountOPFS`. This mode opens files as
+Python needs them and reads directory entries from the browser. Use Python's
+ordinary blocking file APIs inside `runPythonAsync()`.
+
+```javascript
+await pyodide.mountOPFS("/opfs", { live: true });
+await pyodide.runPythonAsync(`
+from pathlib import Path
+
+path = Path("/opfs/example.txt")
+path.write_text("saved to OPFS")
+assert path.read_text() == "saved to OPFS"
+`);
+```
+
+Each open file holds its browser access handle until its last descriptor closes.
+Close files promptly to allow another worker to acquire its handle. Rename
+requires browser support for moving OPFS handles. Removing or renaming an open
+file can fail because the browser holds its access handle.
+
+Live mounts use Web Locks to coordinate file and directory creation, deletion,
+and renaming with other Pyodide workers on the same origin. If JavaScript also
+mutates OPFS directly, avoid changing the same paths concurrently. The mount
+does not persist Unix ownership or permissions, or support links or memory-mapped
+files. Omit `live` to use the eager mount.
+
 (nativefs-api)=
 
 # (Experimental) Using the native file system in the browser

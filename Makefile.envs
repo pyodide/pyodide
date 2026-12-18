@@ -224,7 +224,19 @@ export MAIN_MODULE_LDFLAGS= $(MAIN_MODULE_LDFLAGS_COMMON) \
 	-Wl,--wrap=__syscall_sendto \
 	-Wl,--wrap=__syscall_shutdown \
 	-Wl,--wrap=__syscall_fcntl64 \
-	-Wl,--wrap=__syscall_poll
+	-Wl,--wrap=__syscall_poll \
+	-Wl,--wrap=__syscall_openat \
+	-Wl,--wrap=__syscall_stat64 \
+	-Wl,--wrap=__syscall_lstat64 \
+	-Wl,--wrap=__syscall_chdir \
+	-Wl,--wrap=__syscall_newfstatat \
+	-Wl,--wrap=__syscall_getdents64 \
+	-Wl,--wrap=__syscall_mkdirat \
+	-Wl,--wrap=__syscall_unlinkat \
+	-Wl,--wrap=__syscall_rmdir \
+	-Wl,--wrap=__syscall_faccessat \
+	-Wl,--wrap=__syscall_renameat \
+	-Wl,--wrap=__syscall_truncate64
 
 EXPORTS=_main \
    ,_free \
