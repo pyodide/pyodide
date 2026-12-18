@@ -21,7 +21,6 @@ import {
   nodeFsPromisesMod,
   loadBinaryFile,
   resolvePath,
-  initNodeModules,
   ensureDirNode,
   isAbsolute,
 } from "./compat";
@@ -42,7 +41,6 @@ type PackageLogger = {
 export async function initializePackageIndex(
   lockFilePromise: Promise<Lockfile | string>,
 ) {
-  await initNodeModules();
   const lockfile_ = await lockFilePromise;
   const lockfile: Lockfile =
     typeof lockfile_ === "string" ? JSON.parse(lockfile_) : lockfile_;

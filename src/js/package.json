@@ -24,7 +24,7 @@
     "@playwright/test": "^1.55.1",
     "@types/assert": "^1.5.6",
     "@types/expect": "^24.3.0",
-    "@types/node": "^20.8.4",
+    "@types/node": "^22.20.8",
     "@types/ws": "^8.5.3",
     "cross-env": "^7.0.3",
     "dts-bundle-generator": "^8.1.1",
@@ -71,16 +71,6 @@
     "console.html",
     "console-v2.html"
   ],
-  "browser": {
-    "child_process": false,
-    "crypto": false,
-    "fs": false,
-    "fs/promises": false,
-    "path": false,
-    "url": false,
-    "vm": false,
-    "ws": false
-  },
   "scripts": {
     "build-inner": "node esbuild.config.inner.mjs",
     "build": "tsc --noEmit && node esbuild.config.outer.mjs",
@@ -120,6 +110,6 @@
   },
   "types": "./pyodide.d.ts",
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.3.0"
   }
 }
