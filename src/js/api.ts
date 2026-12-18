@@ -42,16 +42,6 @@ API.rawRun = function rawRun(code: string): [number, string] {
   return [errcode, captured_stderr];
 };
 
-/**
- * Just like `runPython` except uses a different globals dict and gets
- * `eval_code` from `_pyodide` so that it can work before `pyodide` is imported.
- * @private
- */
-API.runPythonInternal = function (code: string): any {
-  // API.runPythonInternal_dict is initialized in finalizeBootstrap
-  return API._pyodide._base.eval_code(code, API.runPythonInternal_dict);
-};
-
 API.setPyProxyToStringMethod = function (useRepr: boolean): void {
   Module.HEAP8[Module._compat_to_string_repr] = +useRepr;
 };
@@ -846,10 +836,6 @@ API.finalizeBootstrap = function (
   const import_module = base.import_module;
   const builtinsModule = base.builtins;
 
-  // Make internal dict so that we can use runPythonInternal.
-  // runPythonInternal uses a separate namespace, so we don't pollute the main
-  // environment with variables from our setup.
-  API.runPythonInternal_dict = builtinsModule.dict() as PyProxy;
   API.importlib = import_module("importlib");
   API.sys = import_module("sys");
   API.os = import_module("os");
