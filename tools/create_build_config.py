@@ -46,6 +46,8 @@ _EXCLUDED_VARS = {
 # A rule that prints, as JSON, the exported variables that are defined in the
 # makefile (as opposed to the environment or the command line). Variables that
 # are not exported are not in the environment of the recipe and are skipped.
+# Note: We know that this rule is horrible, and any fix to make it more readable would be welcomed.
+#       Anyways, this is used only to generate the JSON file so nobody cares as long as it prints the correct JSON...
 _DUMP_RULE = (
     "{target}: ; "
     '@"{python}" -c \'import json, os, sys; '
