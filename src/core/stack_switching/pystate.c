@@ -32,6 +32,7 @@
 // of this logic into upstream CPython
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -44,6 +45,12 @@ int pystate_keepalive;
 // Defined in pystate_pycore.c since they require internal headers.
 PyObject*
 pystate_swap_asyncio_running_task(PyThreadState* tstate, PyObject* task);
+
+uint16_t
+pystate_get_trash_dealloc_nesting(PyThreadState* tstate);
+
+void
+pystate_set_trash_dealloc_nesting(PyThreadState* tstate, uint16_t depth);
 
 void
 pystate_free_datastack(_PyStackChunk* chunk);
@@ -80,6 +87,8 @@ typedef struct
   // Trashcan state, a chain of objects awaiting deallocation. Borrowed, the
   // objects have a refcount of 0 and are owned by the chain.
   PyObject* delete_later;
+  // Depth of deallocations on this task's suspended stack.
+  uint16_t trash_dealloc_nesting;
   // Memory for the frames. Each task starts with datastack_chunk == NULL so
   // the frame allocator gives it a root chunk of its own.
   _PyStackChunk* datastack_chunk;
@@ -127,6 +136,7 @@ save_task_state(PyThreadState* tstate, TaskState* dst)
   dst->tracing = tstate->tracing;
   dst->what_event = tstate->what_event;
   dst->delete_later = tstate->delete_later;
+  dst->trash_dealloc_nesting = pystate_get_trash_dealloc_nesting(tstate);
   dst->datastack_chunk = tstate->datastack_chunk;
   dst->datastack_top = tstate->datastack_top;
   dst->datastack_limit = tstate->datastack_limit;
@@ -152,6 +162,7 @@ load_task_state(PyThreadState* tstate, TaskState* src)
   tstate->tracing = src->tracing;
   tstate->what_event = src->what_event;
   tstate->delete_later = src->delete_later;
+  pystate_set_trash_dealloc_nesting(tstate, src->trash_dealloc_nesting);
   tstate->datastack_chunk = src->datastack_chunk;
   tstate->datastack_top = src->datastack_top;
   tstate->datastack_limit = src->datastack_limit;
@@ -179,6 +190,7 @@ init_fresh_task(PyThreadState* tstate, PyObject* context)
   tstate->current_exception = NULL;
   // py_recursion_remaining, tracing, what_event: inherited from the caller.
   tstate->delete_later = NULL;
+  pystate_set_trash_dealloc_nesting(tstate, 0);
   tstate->datastack_chunk = NULL;
   tstate->datastack_top = NULL;
   tstate->datastack_limit = NULL;

@@ -1143,11 +1143,16 @@ function* iter_helper(
   const to_destroy = [];
   try {
     while (true) {
-      Py_ENTER();
-      const item = __pyproxy_iter_next(iterptr, proxyCache, is_json_adaptor);
-      Py_EXIT();
-      if (item === Module.error) {
-        break;
+      let item;
+      try {
+        Py_ENTER();
+        item = __pyproxy_iter_next(iterptr, proxyCache, is_json_adaptor);
+        Py_EXIT();
+        if (item === Module.error) {
+          break;
+        }
+      } catch (e) {
+        API.fatal_error(e);
       }
       yield item;
       // If it's a json adaptor, we cached the result so we don't need to
@@ -1157,8 +1162,6 @@ function* iter_helper(
         to_destroy.push(item);
       }
     }
-  } catch (e) {
-    API.fatal_error(e);
   } finally {
     Module.finalizationRegistry.unregister(token);
     _Py_DecRef(iterptr);
@@ -2651,16 +2654,11 @@ export class PyAwaitableMethods {
       // Destroyed and promise wasn't resolved. Raise error!
       _getAttrs(this);
     }
-    let resolveHandle: (v: any) => void;
-    let rejectHandle: (e: any) => void;
-    let promise = new Promise((resolve, reject) => {
-      resolveHandle = resolve;
-      rejectHandle = reject;
-    });
+    const { promise, resolve, reject } = Promise.withResolvers<any>();
     let err;
     try {
       Py_ENTER();
-      err = __pyproxy_ensure_future(ptr, resolveHandle!, rejectHandle!);
+      err = __pyproxy_ensure_future(ptr, resolve, reject);
       Py_EXIT();
     } catch (e) {
       API.fatal_error(e);
@@ -3019,10 +3017,10 @@ let type_to_array_map: Map<string, any> = new Map([
   ["u32", Uint32Array],
   ["i32", Int32Array],
   ["u32", Uint32Array],
-  // if these aren't available, will be globalThis.BigInt64Array will be
-  // undefined rather than raising a ReferenceError.
-  ["i64", globalThis.BigInt64Array],
-  ["u64", globalThis.BigUint64Array],
+  ["i64", BigInt64Array],
+  ["u64", BigUint64Array],
+  // If Float16Array isn't available, globalThis.Float16Array will be undefined
+  // rather than raising a ReferenceError.
   ["f16", globalThis.Float16Array],
   ["f32", Float32Array],
   ["f64", Float64Array],

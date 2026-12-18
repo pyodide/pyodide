@@ -441,8 +441,26 @@ EM_JS_NUM(errcode, jslib_init_buffers_js, (), {
    * get_buffer_datatype wrapper for use from C. Used in js2python and
    * in jsproxy.c for buffers.
    */
+  // Get the toStringTag getter from the internal TypedArray prototype.
+  // This getter reads the internal typed array name so it does not care
+  // about subclassing.
+  // The TypedArray prototype isn't directly exposed, so we get to it
+  // by walking the prototype chain of Uint8Array.
+  const typedArrayProto = Object.getPrototypeOf(Uint8Array.prototype);
+  const typedArrayToStringTag = Object.getOwnPropertyDescriptor(
+    typedArrayProto,
+    Symbol.toStringTag,
+  ).get;
+
   API.get_buffer_datatype = function (jsobj) {
-    return buffer_datatype_map.get(jsobj.constructor.name) || [0, 0, false];
+    return (
+      buffer_datatype_map.get(
+        // Any typed array or subclass of typed array will be detected using typedArrayToStringTag,
+        // ArrayBuffer and DataView are detected via normal `toStringTag`.
+        typedArrayToStringTag.call(jsobj) ||
+          jsobj[Symbol.toStringTag],
+      ) || [0, 0, false]
+    );
   };
 });
 // clang-format on

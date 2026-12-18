@@ -4,7 +4,6 @@
 import {
   calculateDirname,
   loadScript,
-  initNodeModules,
   resolvePath,
   loadLockFile,
   calculateInstallBaseUrl,
@@ -280,8 +279,6 @@ const DEFAULT_SHARED_LIBRARY_PRELOAD_THRESHOLD = 8 * 1024 * 1024; // 8MiB
 async function initializeConfiguration(
   options: PyodideConfig = {},
 ): Promise<PyodideConfigWithDefaults> {
-  await initNodeModules();
-
   if (options.lockFileContents && options.lockFileURL) {
     throw new Error("Can't pass both lockFileContents and lockFileURL");
   }

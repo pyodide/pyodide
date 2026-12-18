@@ -1846,3 +1846,80 @@ def test_gc_with_evicted_suspended_task(selenium):
         """
     )
     assert result == {"firstResult": "first done", "secondResult": "second done"}
+
+
+@requires_jspi
+def test_trashcan_depth_survives_stack_switching(selenium):
+    """Suspended deallocations must not share trashcan depth with other tasks."""
+    result = selenium.run_js(
+        """
+        pyodide.runPython(`
+            from weakref import ref
+            from pyodide.ffi import run_sync
+
+            class Node:
+                __slots__ = ("next", "__weakref__")
+
+                def __init__(self, next_node):
+                    self.next = next_node
+
+            def release_chain():
+                head = Node(None)
+                tail = ref(head)
+                for _ in range(10_000):
+                    head = Node(head)
+                del head
+                return tail() is None
+
+            def pause_in_dealloc(gate, notify):
+                resumed = False
+
+                class Pausing:
+                    def __del__(self):
+                        nonlocal resumed
+                        notify()
+                        run_sync(gate)
+                        resumed = True
+
+                obj = Pausing()
+                del obj
+                assert resumed
+                return release_chain()
+        `);
+
+        const pause = pyodide.globals.get("pause_in_dealloc");
+        const releaseChain = pyodide.globals.get("release_chain");
+        let resume, notify;
+
+        const gate = new Promise((resolve) => { resume = resolve; });
+        const entered = new Promise((resolve) => { notify = resolve; });
+        const done = pause.callPromising(gate, notify);
+
+        try {
+            await Promise.race([
+                entered,
+                done.then(() => {
+                    throw new Error("Task finished without suspending");
+                }),
+            ]);
+
+            const ambient = releaseChain();
+            const otherTask = await releaseChain.callPromising();
+
+            resume();
+            const resumed = await done;
+
+            return { ambient, otherTask, resumed };
+        } finally {
+            resume();
+            await done.catch(() => {});
+            pause.destroy();
+            releaseChain.destroy();
+        }
+        """
+    )
+    assert result == {
+        "ambient": True,
+        "otherTask": True,
+        "resumed": True,
+    }
