@@ -1,4 +1,5 @@
 import { PyodideModule } from "../types";
+import { initializeLiveOPFS } from "./live-opfs";
 
 // https://developer.mozilla.org/en-US/docs/Web/API/FileSystemSyncAccessHandle
 interface FileSystemSyncAccessHandle {
@@ -18,6 +19,7 @@ interface OPFSFileHandle extends FileSystemFileHandle {
  * @private
  */
 export function initializeOPFS(module: PyodideModule) {
+  module.API.liveOPFS = initializeLiveOPFS(module);
   const FS = module.FS;
   const MEMFS = module.FS.filesystems.MEMFS;
   const PATH = module.PATH;

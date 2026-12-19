@@ -19,6 +19,11 @@ myst:
 
 ### General
 
+- {{ Feature }} Pass `{ live: true }` to `mountOPFS()` in a dedicated browser
+  worker to open and discover OPFS files on demand from `runPythonAsync()`.
+  This mode requires JSPI.
+  {pr}`6669`
+
 - {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
   virtual environment on Windows.
   {pr}`6630`

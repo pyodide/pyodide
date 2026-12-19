@@ -95,7 +95,8 @@ src/core/libpyodide.a: \
 	src/core/stack_switching/suspenders.o \
 	src/core/stack_switching/syncify_catch_trampoline.o \
 	src/core/print.o \
-	src/core/socket_syscalls.o
+	src/core/socket_syscalls.o \
+	src/core/opfs_syscalls.o
 
 	emar rcs src/core/libpyodide.a $(filter %.o,$^)
 
@@ -169,6 +170,7 @@ dist/pyodide.js:                             \
 		src/js/emscripten-settings.ts        \
 		src/js/version.ts                    \
 		src/js/fs/opfs.ts                    \
+		src/js/fs/live-opfs.ts               \
 		src/core/jsverror.ts                 \
 		src/core/jsverror.wasm
 	cd src/js && npm run build

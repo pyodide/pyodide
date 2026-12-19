@@ -5,6 +5,7 @@ import { type PyodideConfigWithDefaults } from "./pyodide";
 import { type InFuncType } from "./streams";
 import { type RuntimeEnv } from "./environments";
 import type { initializeNodeSockFS } from "./fs/nodesockfs";
+import type { initializeLiveOPFS } from "./fs/live-opfs";
 import { SnapshotConfig } from "./snapshot";
 import { PackageManager } from "./load-package";
 /**
@@ -319,7 +320,7 @@ export interface EmscriptenModule {
   _dlerror(): number;
   UTF8ToString: (
     ptr: number,
-    maxBytesToRead: number,
+    maxBytesToRead?: number,
     ignoreNul?: boolean,
   ) => string;
 }
@@ -575,6 +576,7 @@ export interface API {
   LiteralMap: any;
   sitePackages: string;
   initializeNodeSockFS: typeof initializeNodeSockFS;
+  liveOPFS: ReturnType<typeof initializeLiveOPFS>;
   loadOPFS: (
     mountpoint: string,
     opfsHandle: FileSystemDirectoryHandle,
