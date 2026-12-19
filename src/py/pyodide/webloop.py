@@ -9,7 +9,14 @@ import traceback
 import warnings
 import weakref
 from asyncio import Future, Task, sleep
-from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+from collections.abc import (
+    AsyncGenerator,
+    Awaitable,
+    Callable,
+    Coroutine,
+    Iterator,
+)
+from contextlib import contextmanager
 from functools import wraps
 from typing import Any, TypeVar, overload
 
@@ -198,8 +205,8 @@ class PyodideTask(Task[T], PyodideFuture[T]):
 class WebLoop(asyncio.AbstractEventLoop):
     """A custom event loop for use in Pyodide.
 
-    Schedules tasks on the browser event loop. Does no lifecycle management and
-    runs forever.
+    Schedules tasks on the browser event loop. It cannot be stopped, the only
+    lifecycle management it does is :py:meth:`~asyncio.loop.close`.
 
     :py:meth:`~asyncio.loop.run_forever` and
     :py:meth:`~asyncio.loop.run_until_complete` cannot block like a normal event
@@ -228,8 +235,9 @@ class WebLoop(asyncio.AbstractEventLoop):
             not sys.flags.ignore_environment
             and bool(os.environ.get("PYTHONASYNCIODEBUG"))
         )
-        # The preserved state of async generator hooks
-        self._old_agen_hooks: tuple[Any, Any] | None = None
+        self._closed = False
+        # Whether close() is ignored, see close().
+        self._ignore_close = False
         self._asyncgens: weakref.WeakSet[AsyncGenerator[Any, Any]] = weakref.WeakSet()
         self._asyncgens_shutdown_called: bool = False
 
@@ -267,32 +275,40 @@ class WebLoop(asyncio.AbstractEventLoop):
         """
         self._asyncgens.discard(agen)
 
-        # WebLoop never closes, but keep check for consistency with asyncio
         if not self.is_closed():
             self.call_soon(asyncio.ensure_future, agen.aclose())
 
-    def _install_running_loop(self) -> None:
-        """Make ourselves the running loop.
+    def _install_running_loop(self) -> tuple[Any, Any]:
+        """Make ourselves the running loop and install our async generator
+        hooks.
 
-        Several WebLoops can be alive at once (for instance pytest-asyncio
-        makes a fresh loop for every test) and the newest one to be constructed
-        is the registered running loop. asyncio's enter_task() requires the
-        loop running a task's callbacks to be the running loop, so we claim the
-        spot every time we dispatch a handle.
+        Several WebLoops can be alive at once (for instance every
+        asyncio.Runner makes a loop of its own). asyncio's enter_task()
+        requires the loop running a task's callbacks to be the running loop,
+        and an async generator has to be tracked by the loop that iterates it,
+        so we claim both every time we dispatch a handle and hand them back
+        afterwards.
+
+        Like in CPython's event loops, the async generator hooks are only
+        installed while the loop is running a callback. Code that is called
+        synchronously from JavaScript sees whatever hooks it set itself.
+
+        Returns the state to pass to _restore_running_loop().
         """
-        if asyncio._get_running_loop() is not self:
-            asyncio._set_running_loop(self)
-
-    def _install_asyncgen_hooks(self) -> None:
-        """Install async generator hooks if not already installed."""
-        if self._old_agen_hooks is not None:
-            return
-
-        self._old_agen_hooks = sys.get_asyncgen_hooks()
+        state = (asyncio._get_running_loop(), sys.get_asyncgen_hooks())
+        asyncio._set_running_loop(self)
         sys.set_asyncgen_hooks(
             firstiter=self._asyncgen_firstiter_hook,
             finalizer=self._asyncgen_finalizer_hook,
         )
+        return state
+
+    @staticmethod
+    def _restore_running_loop(state: tuple[Any, Any]) -> None:
+        """Undo _install_running_loop()."""
+        old_loop, old_hooks = state
+        asyncio._set_running_loop(old_loop)
+        sys.set_asyncgen_hooks(*old_hooks)
 
     async def shutdown_asyncgens(self) -> None:
         """Shutdown all active async generators.
@@ -332,33 +348,36 @@ class WebLoop(asyncio.AbstractEventLoop):
         pass
 
     #
-    # Lifecycle methods: We ignore all lifecycle management
+    # Lifecycle methods: the only lifecycle management we do is closing
     #
 
     def is_running(self) -> bool:
         """Returns ``True`` if the event loop is running.
 
-        Always returns ``True`` because WebLoop has no lifecycle management.
+        Always returns ``True`` because a WebLoop cannot be stopped.
         """
         return True
 
     def is_closed(self) -> bool:
-        """Returns ``True`` if the event loop was closed.
-
-        Always returns ``False`` because WebLoop has no lifecycle management.
-        """
-        return False
+        """Returns ``True`` if the event loop was closed."""
+        return self._closed
 
     def close(self) -> None:
-        """Ignore request to close WebLoop"""
-        pass
+        """Close the event loop.
+
+        The event loop that Pyodide starts with ignores this, since it has to
+        keep running for as long as the interpreter does. Any other loop, for
+        instance one made by :py:func:`asyncio.new_event_loop` or
+        :py:class:`asyncio.Runner`, discards the callbacks that it has not run
+        yet and refuses to schedule new ones.
+        """
+        if self._ignore_close:
+            return
+        self._closed = True
 
     def _check_closed(self):
-        """Used in create_task.
-
-        Would raise an error if ``self.is_closed()``, but we are skipping all lifecycle stuff.
-        """
-        pass
+        if self._closed:
+            raise RuntimeError("Event loop is closed")
 
     def run_forever(self):
         """Run the event loop forever. Does nothing in this implementation.
@@ -387,10 +406,27 @@ class WebLoop(asyncio.AbstractEventLoop):
         """
         from pyodide_js._api import config
 
-        if config.enableRunUntilComplete:
-            self._install_asyncgen_hooks()
+        self._check_closed()
+        new_task = False
+        if asyncio.iscoroutine(future):
+            # Schedule the coroutine on this loop. Otherwise it would end up on
+            # the current event loop, which is not necessarily us.
+            future = self.create_task(future)
+            new_task = True
+        if not config.enableRunUntilComplete:
+            return future
+        try:
             return run_sync(future)
-        return asyncio.ensure_future(future)
+        except BaseException:
+            # If we failed to block, for instance because stack switching is
+            # not possible here, don't leave the task that we made running in
+            # the background.
+            if new_task and not future.done():
+                future.cancel()
+                # The caller has no access to the task, so it is not their
+                # mistake if the loop is closed before the task gets to finish.
+                future._log_destroy_pending = False
+            raise
 
     def stop(self):
         """Stop the event loop as soon as reasonable.
@@ -463,6 +499,7 @@ class WebLoop(asyncio.AbstractEventLoop):
 
         This uses `setTimeout(callback, delay)`
         """
+        self._check_closed()
         # Like CPython's asyncio, a delay in the past runs the callback as soon as possible
         delay = max(delay, 0)
         h = asyncio.Handle(callback, args, self, context=context)
@@ -470,11 +507,9 @@ class WebLoop(asyncio.AbstractEventLoop):
             return h
 
         def run_handle():
-            self._install_running_loop()
-            self._install_asyncgen_hooks()
-
-            if h.cancelled():
+            if h.cancelled() or self._closed:
                 return
+            state = self._install_running_loop()
             try:
                 h._run()
             except SystemExit as e:
@@ -487,6 +522,8 @@ class WebLoop(asyncio.AbstractEventLoop):
                     self._keyboard_interrupt_handler()
                 else:
                     raise
+            finally:
+                self._restore_running_loop(state)
 
         scheduleCallback(
             create_once_callable(run_handle, _may_syncify=True),
@@ -1098,7 +1135,36 @@ class WebLoopPolicy(asyncio.DefaultEventLoopPolicy):  # type: ignore[name-define
         self._default_loop = loop
 
 
+@contextmanager
+def _hide_running_webloop() -> Iterator[None]:
+    """Pretend that no event loop is running while the body executes.
+
+    A WebLoop is always registered as the running loop, so asyncio's entry
+    points that refuse to start inside a running loop (``asyncio.run()`` and
+    ``asyncio.Runner``) would never work. When ``run_until_complete()`` can
+    block via stack switching, starting a nested loop is fine, so we take the
+    WebLoop off for the duration of the call and put it back afterwards.
+
+    The running loop is part of the state that is saved and restored when stack
+    switching, so nothing else gets to see it missing while we are suspended.
+    """
+    from pyodide_js._api import config
+
+    loop = asyncio.events._get_running_loop()
+    if not (config.enableRunUntilComplete and isinstance(loop, WebLoop)):
+        yield
+        return
+    asyncio.events._set_running_loop(None)
+    try:
+        yield
+    finally:
+        asyncio.events._set_running_loop(loop)
+
+
 _orig_run = asyncio.run
+_orig_runner_run = asyncio.Runner.run
+_orig_runner_close = asyncio.Runner.close
+_orig_sleep = time.sleep
 
 
 @wraps(_orig_run)
@@ -1109,10 +1175,31 @@ def _run(main, *, debug=None, loop_factory=None):
         loop = asyncio.events._get_running_loop()
         if isinstance(loop, WebLoop):
             return loop.run_until_complete(main)
-    return _orig_run(main, debug=debug, loop_factory=loop_factory)
+    if not can_run_sync():
+        # See _runner_run()
+        return _orig_run(main, debug=debug, loop_factory=loop_factory)
+    with _hide_running_webloop():
+        return _orig_run(main, debug=debug, loop_factory=loop_factory)
 
 
-_orig_sleep = time.sleep
+@wraps(_orig_runner_run)
+def _runner_run(self, coro, *, context=None):
+    if not can_run_sync():
+        # We can't block, so leave the running loop in place and let asyncio
+        # complain about it. It does that before it schedules coro, which
+        # would otherwise carry on in the background after run() has raised.
+        return _orig_runner_run(self, coro, context=context)
+    with _hide_running_webloop():
+        return _orig_runner_run(self, coro, context=context)
+
+
+@wraps(_orig_runner_close)
+def _runner_close(self):
+    # close() drives the runner's loop to cancel leftover tasks. While doing
+    # so, asyncio.gather() picks up the running loop, which must not be the
+    # outer WebLoop.
+    with _hide_running_webloop():
+        return _orig_runner_close(self)
 
 
 @wraps(_orig_sleep)
@@ -1128,10 +1215,15 @@ def _initialize_event_loop():
         return
 
     asyncio.run = _run
+    asyncio.Runner.run = _runner_run  # type: ignore[method-assign]
+    asyncio.Runner.close = _runner_close  # type: ignore[method-assign]
     time.sleep = _sleep
     policy = WebLoopPolicy()
     asyncio.set_event_loop_policy(policy)
     loop = policy.get_event_loop()
+    # Outside of the callbacks of other loops, the loop that we start with is
+    # always the running loop.
+    loop._ignore_close = True
     asyncio._set_running_loop(loop)
 
 
