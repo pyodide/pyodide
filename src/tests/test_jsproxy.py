@@ -2403,6 +2403,35 @@ def test_as_py_json(selenium):
 
 
 @run_in_pyodide
+def test_jsproxy_non_callable_this_union(selenium):
+    from pyodide.code import run_js
+
+    class Sig:
+        pass
+
+    obj = run_js("({a: 1})").as_object_map(hereditary=True)
+    assert obj.as_py_json()["a"] == 1
+    assert obj.as_object_map()["a"] == 1
+    assert obj.bind_sig(Sig).a == 1
+
+    buf = run_js("new Uint8Array(100000)")
+    assert len(buf.bind_sig(Sig)) == 100000
+
+    err = run_js("new Error('boom')")
+    assert err.bind_sig(Sig).message == "boom"
+
+    err_arr = run_js("Object.assign([1, 2], {name: 'E', message: 'm', stack: 's'})")
+    assert err_arr.as_py_json()[0] == 1
+
+    # Callable with bound `this` preserves `this` across bind_sig
+    def fn_sig() -> int:
+        raise NotImplementedError
+
+    holder = run_js("({x: 42, f() { return this.x; }})")
+    assert holder.f.bind_sig(fn_sig)() == 42
+
+
+@run_in_pyodide
 def test_jsproxy_subtypes(selenium):
     import pytest
 
