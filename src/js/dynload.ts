@@ -84,12 +84,6 @@ export class DynlibLoader {
     return error.trim();
   }
 
-  /**
-   * Load the dynamic libraries of a package, one after another.
-   *
-   * @param dynlibPaths The paths of the dynamic libraries inside a package
-   * @private
-   */
   public async loadDynlibs(dynlibPaths: string[]) {
     for (const path of dynlibPaths) {
       await this.loadDynlib(path);
