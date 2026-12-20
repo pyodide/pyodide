@@ -79,6 +79,10 @@ _python2js_float(PyObject* x)
   return JsvNum_fromDouble(x_double);
 }
 
+#if PYLONG_BITS_IN_DIGIT == 15
+#error "Expected PYLONG_BITS_IN_DIGIT == 30"
+#endif
+
 static JsVal
 _python2js_bigint(PyObject* x)
 {
