@@ -3015,8 +3015,6 @@ let type_to_array_map: Map<string, any> = new Map([
   ["u16", Uint16Array],
   ["i32", Int32Array],
   ["u32", Uint32Array],
-  ["i32", Int32Array],
-  ["u32", Uint32Array],
   ["i64", BigInt64Array],
   ["u64", BigUint64Array],
   // If Float16Array isn't available, globalThis.Float16Array will be undefined
@@ -3067,7 +3065,7 @@ export class PyBufferMethods {
    *
    * @param type The type of the :js:attr:`~pyodide.ffi.PyBufferView.data` field
    * in the output. Should be one of: ``"i8"``, ``"u8"``, ``"u8clamped"``,
-   * ``"i16"``, ``"u16"``, ``"i32"``, ``"u32"``, ``"i32"``, ``"u32"``,
+   * ``"i16"``, ``"u16"``, ``"i32"``, ``"u32"``,
    * ``"i64"``, ``"u64"``, ``"f16"``, ``"f32"``, ``"f64"``, or ``"dataview"``.
    * This argument is optional, if absent
    * :js:meth:`~pyodide.ffi.PyBuffer.getBuffer` will try to determine the

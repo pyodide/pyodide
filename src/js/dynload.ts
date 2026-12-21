@@ -84,25 +84,7 @@ export class DynlibLoader {
     return error.trim();
   }
 
-  /**
-   * Load dynamic libraries inside a package.
-   *
-   * This function handles some painful details of loading dynamic libraries:
-   * - We need to load libraries in the correct order considering dependencies.
-   * - We need to load libraries globally if they are required by other libraries.
-   * - We need to tell Emscripten where to search for libraries.
-   * - The dynlib metadata inside a wasm module only contains the library name, not the path.
-   *   So we need to handle them carefully to avoid loading the same library twice.
-   *
-   * @param pkg The package metadata
-   * @param dynlibPaths The list of dynamic libraries inside a package
-   * @private
-   */
-  public async loadDynlibsFromPackage(
-    // TODO: Simplify the type of pkg after removing usage of this function in micropip.
-    pkg: { file_name: string },
-    dynlibPaths: string[],
-  ) {
+  public async loadDynlibs(dynlibPaths: string[]) {
     for (const path of dynlibPaths) {
       await this.loadDynlib(path);
     }

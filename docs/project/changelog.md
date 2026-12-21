@@ -19,6 +19,11 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed failed TCP connections under `NodeSockFS` triggering an
+  unhandled promise rejection in Node.js and leaving the socket stuck in
+  `EISCONN` on retry.
+  {pr}`6670`
+
 - {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
   virtual environment on Windows.
   {pr}`6630`
@@ -26,6 +31,22 @@ myst:
 - {{ Breaking }} Removed support for JSPI with Node 20. This support used an
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
+
+- {{ Fix }} With JSPI, `asyncio.Runner` and `asyncio.run(..., loop_factory=...)`
+  can now be used while the `WebLoop` is running, like `asyncio.run()`.
+  {pr}`6633`
+
+- {{ Fix }} The running event loop is now saved and restored per task when stack
+  switching, so the loop that a `WebLoop` callback installs no longer leaks into
+  code that runs later, such as calls from JavaScript.
+  {pr}`6633`
+
+- {{ Breaking }} `WebLoop.close()` now closes the event loop instead of being
+  ignored, except on the event loop that Pyodide starts with. A closed loop
+  discards the callbacks it has not run yet and raises
+  `RuntimeError("Event loop is closed")` when asked to schedule new ones. This
+  affects loops made by `asyncio.new_event_loop()` and `asyncio.Runner`.
+  {pr}`6633`
 
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
   119, Safari 17.4, and Node.js 22.3.
@@ -131,6 +152,10 @@ myst:
 
 ### Python / JavaScript type conversions
 
+- {{ Breaking }} Removed the deprecated `JsProxy.as_object_map()`. Use
+  {py:meth}`JsProxy.as_py_json() <pyodide.ffi.JsProxy.as_py_json>` instead.
+  {pr}`6665`
+
 - {{ Fix }} Fixed a memory leak that could occur when a JavaScript error passed
   through Python exception-handling code.
   {pr}`6578`
@@ -179,9 +204,8 @@ myst:
 - {{ Fix }} Fixed a bug where SystemError was thrown when a JS iterator's next() returns null.
   {pr}`6635`
 
-- {{ Fix }} Calling `bind_sig()`, `as_object_map()`, or `as_py_json()` on
-  non-callable `JsProxy` objects (such as buffers, errors, or object maps) no
-  longer crashes the runtime.
+- {{ Fix }} Calling `bind_sig()` or `as_py_json()` on non-callable `JsProxy`
+  objects (such as buffers or errors) no longer crashes the runtime.
   {pr}`6662`
 
 ## Version 314.0.8

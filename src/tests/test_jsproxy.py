@@ -2003,7 +2003,7 @@ def test_jsproxy_match(selenium):
     assert x == 2
     assert y == 4
 
-    c = run_js("({a: 2, b: 5})").as_object_map()
+    c = run_js("({a: 2, b: 5})").as_py_json()
     match c:
         case {"a": x, "b": y}:
             pass
@@ -2178,7 +2178,7 @@ def test_mappings(selenium):
 
 
 @run_in_pyodide
-def test_jsproxy_as_object_map(selenium):
+def test_as_py_json_mapping(selenium):
     import pytest
 
     from pyodide.code import run_js
@@ -2187,7 +2187,7 @@ def test_jsproxy_as_object_map(selenium):
     o1 = run_js("({a : 2, b: 3, c: 77, 1 : 9})")
     with pytest.raises(TypeError, match="object is not subscriptable"):
         o1["a"]
-    o = o1.as_object_map()
+    o = o1.as_py_json()
     assert not isinstance(o1, JsMutableMap)
     assert isinstance(o, JsMutableMap)
     del o1
@@ -2222,13 +2222,13 @@ def test_jsproxy_as_object_map(selenium):
 
 
 @run_in_pyodide
-def test_object_map_mapping_methods(selenium):
+def test_as_py_json_mapping_methods(selenium):
     import pytest
 
     from pyodide.code import run_js
     from pyodide.ffi import JsMap, JsMutableMap
 
-    m = run_js("({1:2, 3:4})").as_object_map()
+    m = run_js("({1:2, 3:4})").as_py_json()
     assert isinstance(m, JsMap)
     assert isinstance(m, JsMutableMap)
     # Iterate using keys() function
@@ -2270,74 +2270,16 @@ def test_object_map_mapping_methods(selenium):
 
 
 @run_in_pyodide
-def test_as_object_map_heritable(selenium):
-    import pytest
-    from _pyodide_core import js_flags
-
-    from pyodide.code import run_js
-    from pyodide.ffi import JsMutableMap
-
-    flag = js_flags["IS_OBJECT_MAP"]
-
-    o = run_js("({1:{2: 9, 3: 77}, 3:{6: 5, 12: 3, 2: 9}})")
-    mh = o.as_object_map(hereditary=True)
-    mn = o.as_object_map(hereditary=False)
-
-    assert mh._js_type_flags & flag != 0
-    assert mn._js_type_flags & flag != 0
-    assert isinstance(mh, JsMutableMap)
-    assert isinstance(mn, JsMutableMap)
-
-    assert mh["1"]._js_type_flags & flag != 0
-    assert mn["1"]._js_type_flags & flag == 0
-    assert isinstance(mh["1"], JsMutableMap)
-    assert not isinstance(mn["1"], JsMutableMap)
-
-    assert mh["1"]["3"] == 77
-
-    with pytest.raises(TypeError):
-        mn["1"]["3"]
-
-    for x in mh.values():
-        assert x["2"] == 9
-
-    for x in mn.values():
-        with pytest.raises(TypeError):
-            x["2"]
-
-    n = mh.pop("1")
-    assert n["3"] == 77
-
-    o = run_js(
-        """({0:[], 1:new Uint8Array(), 2:new Error(), 3:new ArrayBuffer()})"""
-    ).as_object_map(hereditary=True)
-    assert o["0"]._js_type_flags & flag == 0
-    assert o["1"]._js_type_flags & flag == 0
-    assert o["2"]._js_type_flags & flag == 0
-    assert o["3"]._js_type_flags & flag == 0
-
-    o = run_js("""({1:{get(){}, 2: 1}, 2:new Map([["a", 1]])})""").as_object_map(
-        hereditary=True
-    )
-    assert o["1"]._js_type_flags & flag != 0
-    assert o["2"]._js_type_flags & flag != 0
-    assert "2" in o["1"]
-    assert "a" not in o["2"]
-
-
-@run_in_pyodide
-def test_as_object_map_presence(selenium):
+def test_as_py_json_presence(selenium):
     from pyodide.code import run_js
 
     for meth in ["[Symbol.iterator]", "get", "set"]:
         o = run_js(
             "({ %s(){} })" % meth,
         )
-        assert hasattr(o, "as_object_map")
         assert hasattr(o, "as_py_json")
 
     o = run_js("[]")
-    assert not hasattr(o, "as_object_map")
     assert hasattr(o, "as_py_json")
 
     for s in [
@@ -2348,7 +2290,6 @@ def test_as_object_map_presence(selenium):
         "() => {}",
     ]:
         o = run_js(s)
-        assert not hasattr(o, "as_object_map")
         assert not hasattr(o, "as_py_json")
 
 
@@ -2408,11 +2349,6 @@ def test_jsproxy_non_callable_this_union(selenium):
 
     class Sig:
         pass
-
-    obj = run_js("({a: 1})").as_object_map(hereditary=True)
-    assert obj.as_py_json()["a"] == 1
-    assert obj.as_object_map()["a"] == 1
-    assert obj.bind_sig(Sig).a == 1
 
     buf = run_js("new Uint8Array(100000)")
     assert len(buf.bind_sig(Sig)) == 100000

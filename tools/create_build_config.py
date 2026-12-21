@@ -18,6 +18,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -62,35 +63,38 @@ def get_build_config(
     """
     Evaluate makefile_envs and return the variables it exports.
 
-    Requires GNU make >= 3.82 for ``--eval``.
-
     The evaluation does not inherit the caller's environment, so the result is
     the default configuration regardless of variables such as PYODIDE_DEBUG or
     PYVERSION that may be set in the shell.
     """
     base_env = {"PATH": os.environ.get("PATH", ""), "PYODIDE_ROOT": _ROOT_SENTINEL}
     dump_rule = _DUMP_RULE.format(target=_DUMP_TARGET, python=sys.executable)
-    result = subprocess.run(
-        [
-            "make",
-            "--no-print-directory",
-            "-f",
-            str(makefile_envs),
-            # Don't source pyodide_env.sh, it modifies the environment
-            # according to the local emsdk installation.
-            "BASH_ENV=",
-            f"--eval={dump_rule}",
-            _DUMP_TARGET,
-        ],
-        capture_output=True,
-        text=True,
-        env=base_env,
-        check=False,
-    )
+    # Pass the rule as a second makefile rather than with `make --eval`, which
+    # is not supported by make 3.81 that macOS ships.
+    with tempfile.TemporaryDirectory() as tmpdir:
+        dump_makefile = Path(tmpdir) / "dump.mk"
+        dump_makefile.write_text(dump_rule + "\n")
+        result = subprocess.run(
+            [
+                "make",
+                "--no-print-directory",
+                "-f",
+                str(makefile_envs),
+                "-f",
+                str(dump_makefile),
+                # Don't source pyodide_env.sh, it modifies the environment
+                # according to the local emsdk installation.
+                "BASH_ENV=",
+                _DUMP_TARGET,
+            ],
+            capture_output=True,
+            text=True,
+            env=base_env,
+            check=False,
+        )
     if result.returncode != 0:
         raise RuntimeError(
-            f"Failed to load environment variables from {makefile_envs} "
-            f"(requires GNU make >= 3.82):\n{result.stderr}"
+            f"Failed to load environment variables from {makefile_envs}:\n{result.stderr}"
         )
 
     environ = json.loads(result.stdout)
