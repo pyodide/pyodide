@@ -22,6 +22,11 @@ myst:
 - {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
   now returns a `email.message.Message` object instead of a `dict`. {pr}`6303`
 
+- {{ Fix }} Fixed failed TCP connections under `NodeSockFS` triggering an
+  unhandled promise rejection in Node.js and leaving the socket stuck in
+  `EISCONN` on retry.
+  {pr}`6670`
+
 - {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
   virtual environment on Windows.
   {pr}`6630`
@@ -149,6 +154,10 @@ myst:
   {pr}`6589`
 
 ### Python / JavaScript type conversions
+
+- {{ Breaking }} Removed the deprecated `JsProxy.as_object_map()`. Use
+  {py:meth}`JsProxy.as_py_json() <pyodide.ffi.JsProxy.as_py_json>` instead.
+  {pr}`6665`
 
 - {{ Fix }} Fixed a memory leak that could occur when a JavaScript error passed
   through Python exception-handling code.

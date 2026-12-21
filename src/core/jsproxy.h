@@ -22,7 +22,7 @@ JsProxy_create_with_type(int type_flags,
                          PyObject* sig);
 
 PyObject*
-JsProxy_create_objmap(JsVal object, int flags);
+JsProxy_create_objmap(JsVal object, bool is_py_json);
 
 /**
  * Make a new JsProxy.

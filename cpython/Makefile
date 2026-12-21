@@ -101,8 +101,11 @@ $(PYBUILD)/.patched_makefile:
 	touch $(PYBUILD)/.patched_makefile
 
 $(PYINSTALL)/lib/$(PYLIB): $(PYBUILD)/$(PYLIB) sysconfigdata $(PYBUILD)/.patched_makefile
-	# touch libpython3.13.a so we don't remake it due to modified Makefile(??)
-	touch $(PYBUILD)/$(PYLIB)
+	# Force re-archiving libpython so it picks up LIBPYTHON_EXTRA_OBJECTS.
+	# Relying on mtimes is racy with 1-second resolution (make 3.81 on macOS)
+	# when the extra objects compile within the same second (e.g. warm ccache).
+	# This only reruns `ar`; object files are not rebuilt.
+	rm -f $(PYBUILD)/$(PYLIB)
 	CFLAGS="$(CFLAGS_BASE)" emmake make -C $(PYBUILD) CROSS_COMPILE=yes inclinstall libinstall $(PYLIB) -j $${PYODIDE_JOBS:-3}
 	cp $(PYBUILD)/$(PYLIB) $(PYINSTALL)/lib/
 
