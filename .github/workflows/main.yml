@@ -234,7 +234,7 @@ jobs:
           which ccache
 
           ccache -z
-          make -C cpython
+          make -C cpython -j${PYODIDE_JOBS}
           ccache -s
 
       - name: Keep the SciPy tests in the wheel
