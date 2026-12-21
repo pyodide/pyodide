@@ -7,7 +7,7 @@ $(PYODIDE_EMSDK_DIR)/.complete: ../Makefile.envs $(wildcard patches/*.patch)
 	if [ -d $(PYODIDE_EMSDK_DIR) ]; then rm -rf $(PYODIDE_EMSDK_DIR); fi
 	git clone --depth 1 https://github.com/emscripten-core/emsdk.git $(PYODIDE_EMSDK_DIR)
 	cd $(PYODIDE_EMSDK_DIR) && ./emsdk install --build=Release $(PYODIDE_EMSCRIPTEN_VERSION)
-	cd $(PYODIDE_EMSDK_DIR)/upstream/emscripten/ && cat ../../../patches/*.patch | patch -p1 --verbose
+	cd $(PYODIDE_EMSDK_DIR)/upstream/emscripten/ && cat ../../../patches/*.patch | patch -p1
 	cd $(PYODIDE_EMSDK_DIR) && ./emsdk install --build=Release $(PYODIDE_EMSCRIPTEN_VERSION) ccache-git-emscripten-64bit
 	cd $(PYODIDE_EMSDK_DIR) && ./emsdk activate --embedded --build=Release $(PYODIDE_EMSCRIPTEN_VERSION)
 

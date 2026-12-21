@@ -96,8 +96,10 @@ LIBPYTHON_EXTRA_OBJECTS=$$(LIBMPDEC_OBJS) $$(LIBEXPAT_OBJS)
 
 $(PYBUILD)/.patched_makefile:
 	# Clear out libinstall deps (we build what we want explicitly first)
-	cd $(PYBUILD) && $(SED) -i -e 's/libinstall:.*/libinstall:/' Makefile;
-	cd $(PYBUILD) && $(SED) -i '/MODOBJS=/s/$$/ $(LIBPYTHON_EXTRA_OBJECTS)/' Makefile
+	# Use `-i.bak` (and remove the backup) to be compatible with both GNU and BSD sed.
+	cd $(PYBUILD) && $(SED) -i.bak -e 's/libinstall:.*/libinstall:/' Makefile;
+	cd $(PYBUILD) && $(SED) -i.bak '/MODOBJS=/s/$$/ $(LIBPYTHON_EXTRA_OBJECTS)/' Makefile
+	rm -f $(PYBUILD)/Makefile.bak
 	touch $(PYBUILD)/.patched_makefile
 
 $(PYINSTALL)/lib/$(PYLIB): $(PYBUILD)/$(PYLIB) sysconfigdata $(PYBUILD)/.patched_makefile
@@ -276,7 +278,7 @@ $(PYBUILD)/Makefile: $(PYBUILD)/.patched $(PYINSTALL)/lib/libsqlite3.a
 	# ac_cv_func_shutdown :
 	#   Emscripten does not support shutdown syscall, but we want to enable it
 	#   to enable shutdown method in NodeSockFS.
-	cd $(PYBUILD) && $(SED) -i 's/^ac_cv_func_shutdown=no//' $(CONFIG_SITE_FILE)
+	cd $(PYBUILD) && $(SED) -i.bak 's/^ac_cv_func_shutdown=no//' $(CONFIG_SITE_FILE) && rm -f $(CONFIG_SITE_FILE).bak
 
 	# --disable-test-modules :
 	#   Don't link _testcapi and the other C test modules into the main module.
