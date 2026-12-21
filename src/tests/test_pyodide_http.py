@@ -688,7 +688,6 @@ class TestPyxhr:
         @run_in_pyodide
         def inner(selenium, url):
             import email.message
-            import http.client
 
             from pyodide.http import pyxhr
 
@@ -707,7 +706,6 @@ class TestPyxhr:
         @run_in_pyodide
         def inner(selenium, url):
             import email.message
-            import http.client
 
             from pyodide.http import pyxhr
 
