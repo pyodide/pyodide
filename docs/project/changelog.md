@@ -19,6 +19,12 @@ myst:
 
 ### General
 
+- {{ Enhancement }} `add_event_listener` and `remove_event_listener` now accept
+  `**kwargs` to forward options (such as `once`, `capture`, `passive`, and
+  `signal`) to JavaScript's `EventTarget.addEventListener` and
+  `EventTarget.removeEventListener`.
+  {pr}`6675`
+
 - {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
   now returns a `email.message.Message` object instead of a `dict`. {pr}`6303`
 

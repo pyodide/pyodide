@@ -318,3 +318,122 @@ async def test_nonexistant_remove_event_listener(selenium, create_dom_mock_code)
 
     with raises(KeyError):
         remove_event_listener(x, "click", foo)
+
+
+@run_in_pyodide
+async def test_event_listener_kwargs_forwarding(selenium):
+    from pyodide.code import run_js
+    from pyodide.ffi.wrappers import add_event_listener, remove_event_listener
+
+    x = run_js(
+        """
+        class MockTarget {
+          constructor() {
+            this.added = [];
+            this.removed = [];
+          }
+          addEventListener(event, handler, options) {
+            this.added.push({ event, handler, options });
+          }
+          removeEventListener(event, handler, options) {
+            this.removed.push({ event, handler, options });
+          }
+        }
+        new MockTarget();
+        """
+    )
+
+    def foo(e):
+        pass
+
+    add_event_listener(x, "click", foo, once=True, passive=True)
+    added_opts = x.added[0].options
+    assert added_opts.once is True
+    assert added_opts.passive is True
+    assert not hasattr(added_opts, "options")
+
+    remove_event_listener(x, "click", foo)
+    assert x.removed[0].options is None
+
+    add_event_listener(x, "click", foo, capture=True)
+    assert x.added[1].options.capture is True
+    remove_event_listener(x, "click", foo, capture=True)
+    assert x.removed[1].options.capture is True
+
+
+@pytest.mark.xfail_browsers(node="No Event in node")
+@run_in_pyodide
+async def test_event_listener_once(selenium):
+    from pytest import raises
+
+    from js import Event, EventTarget  # type: ignore[attr-defined]
+    from pyodide.ffi.wrappers import (
+        EVENT_LISTENERS,
+        add_event_listener,
+        remove_event_listener,
+    )
+
+    target = EventTarget.new()
+    calls = 0
+
+    def foo(e):
+        nonlocal calls
+        calls += 1
+
+    # Fires only once and cleans up EVENT_LISTENERS
+    add_event_listener(target, "click", foo, once=True)
+    key = (target.js_id, "click", foo, False)
+    assert key in EVENT_LISTENERS
+
+    target.dispatchEvent(Event.new("click"))
+    target.dispatchEvent(Event.new("click"))
+    assert calls == 1
+    assert key not in EVENT_LISTENERS
+
+    with raises(KeyError):
+        remove_event_listener(target, "click", foo)
+
+    # Can also be removed via remove_event_listener before firing
+    add_event_listener(target, "click", foo, once=True)
+    assert key in EVENT_LISTENERS
+    remove_event_listener(target, "click", foo)
+    assert key not in EVENT_LISTENERS
+
+    target.dispatchEvent(Event.new("click"))
+    assert calls == 1
+
+    # once=True combined with capture=True
+    add_event_listener(target, "click", foo, once=True, capture=True)
+    cap_key = (target.js_id, "click", foo, True)
+    assert cap_key in EVENT_LISTENERS
+    target.dispatchEvent(Event.new("click"))
+    assert calls == 2
+    assert cap_key not in EVENT_LISTENERS
+
+
+@pytest.mark.xfail_browsers(node="No Event in node")
+@run_in_pyodide
+async def test_event_listener_capture(selenium):
+    from js import Event, EventTarget  # type: ignore[attr-defined]
+    from pyodide.ffi.wrappers import add_event_listener, remove_event_listener
+
+    target = EventTarget.new()
+    calls = 0
+
+    def foo(e):
+        nonlocal calls
+        calls += 1
+
+    add_event_listener(target, "click", foo)
+    add_event_listener(target, "click", foo, capture=True)
+
+    target.dispatchEvent(Event.new("click"))
+    assert calls == 2
+
+    remove_event_listener(target, "click", foo, capture=True)
+    target.dispatchEvent(Event.new("click"))
+    assert calls == 3
+
+    remove_event_listener(target, "click", foo)
+    target.dispatchEvent(Event.new("click"))
+    assert calls == 3
