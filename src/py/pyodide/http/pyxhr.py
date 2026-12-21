@@ -123,9 +123,7 @@ class XHRResponse:
         headers_str = self._xhr.getAllResponseHeaders()
         if not headers_str:
             return email.message.Message()
-        return email.parser.Parser(_class=email.message.Message).parsestr(
-            headers_str, headersonly=True
-        )
+        return email.parser.Parser().parsestr(headers_str, headersonly=True)
 
     def json(self, **kwargs: Any) -> Any:
         """Parse response content as JSON.
