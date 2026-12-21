@@ -116,6 +116,7 @@ jobs:
           name: Clean up workspace
           command: |
             rm -rf cpython/{build,downloads}
+            rm -rf packages/*/build
 
       - persist_to_workspace:
           root: .
