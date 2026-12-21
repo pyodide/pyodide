@@ -78,6 +78,7 @@ def test_xbuildenv_create(selenium, tmp_path):
     assert (envpath / "xbuildenv" / "pyodide-root").is_dir()
     assert (envpath / "xbuildenv" / "site-packages-extras").is_dir()
     assert (envpath / "xbuildenv" / "requirements.txt").exists()
+    assert (envpath / "xbuildenv" / "pyodide-root" / "build-config.json").exists()
 
     # pkg-config files for Python must be shipped and relocatable
     pc_files = list((envpath / "xbuildenv").glob("pyodide-root/**/pkgconfig/*.pc"))

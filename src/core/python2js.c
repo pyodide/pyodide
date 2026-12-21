@@ -94,17 +94,15 @@ _python2js_bigint(PyObject* x)
       FAIL_IF_ERR_OCCURRED();
     } else {
       // We want to group into u32 chunks for convenience of
-      // JsvBigInt_fromDigits. If the number of bits is evenly divisible by
-      // 32, we overestimate the number of needed u32s by one.
-      size_t nbits = _PyLong_NumBits(x);
-      size_t ndigits = (nbits >> 5) + 1;
+      // JsvBigInt_fromDigits. The value is written as a signed little endian
+      // integer, so the top bit of the last chunk is the sign bit.
+      // See: https://docs.python.org/3/c-api/long.html#c.PyLong_AsNativeBytes
+      int flags = Py_ASNATIVEBYTES_LITTLE_ENDIAN;
+      Py_ssize_t nbytes = PyLong_AsNativeBytes(x, NULL, 0, flags);
+      FAIL_IF_MINUS_ONE(nbytes);
+      size_t ndigits = (nbytes + 3) / 4;
       unsigned int digits[ndigits];
-      FAIL_IF_MINUS_ONE(_PyLong_AsByteArray((PyLongObject*)x,
-                                            (unsigned char*)digits,
-                                            4 * ndigits,
-                                            true /* little endian */,
-                                            true /* signed */,
-                                            true /* with_exceptions */));
+      FAIL_IF_MINUS_ONE(PyLong_AsNativeBytes(x, digits, 4 * ndigits, flags));
       return JsvBigInt_fromDigits(digits, ndigits);
     }
   }

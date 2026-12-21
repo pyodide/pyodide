@@ -42,8 +42,6 @@
 #include "pyproxy.h"
 #include "python2js.h"
 
-#include "structmember.h"
-
 // clang-format off
 #define IS_ITERABLE         (1 << 0)
 #define IS_ITERATOR         (1 << 1)
@@ -699,15 +697,17 @@ JsProxy_GetIter(PyObject* self)
 }
 
 // clang-format off
-EM_JS_NUM(
+EM_JS_VAL(
 JsVal,
 handle_next_result_js,
 (JsVal res, int* done, char** msg),
 {
   let errmsg;
-  if(typeof res !== "object") {
+  if (res === null) {
+    errmsg = `Result should not be null`;
+  } else if (typeof res !== "object") {
     errmsg = `Result should have type "object" not "${typeof res}"`;
-  } else if(typeof res.done === "undefined") {
+  } else if (typeof res.done === "undefined") {
     if (typeof res.then === "function") {
       errmsg = `Result was a promise, use anext() / asend() / athrow() instead.`;
     } else {
@@ -716,7 +716,7 @@ handle_next_result_js,
   }
   if (errmsg) {
     DEREF_U32(msg, 0) = stringToNewUTF8(errmsg);
-    DEREF_U32(done, 0) = -1;
+    return Module.error;
   }
   DEREF_U32(done, 0) = res.done;
   return res.value;
@@ -733,14 +733,13 @@ handle_next_result(JsVal next_res, PyObject** result, int objmap_flags){
   // done:
   //   1 ==> finished
   //   0 ==> not finished
-  //  -1 ==> error (if msg is set, we set the error flag to a TypeError with
-  //         msg otherwise the error flag must already be set)
   if (msg) {
     PyErr_SetString(PyExc_TypeError, msg);
     free(msg);
     FAIL();
   }
-  FAIL_IF_MINUS_ONE(done);
+  // Reading res.done or res.value raised, for example in a getter.
+  FAIL_IF_JS_ERROR(jsresult);
   // If there was no "value", "idresult" will be jsundefined
   // so pyvalue will be set to Py_None.
   *result = js2python_immutable(jsresult);
@@ -970,11 +969,9 @@ process_throw_args(PyObject* self, PyObject* typ, PyObject* val, PyObject* tb)
   } else {
     JsVal exc;
     if (PyErr_ExceptionMatches(JsException)) {
-      PyErr_Fetch(&typ, &val, &tb);
-      exc = JsProxy_VAL(val);
-      Py_CLEAR(typ);
-      Py_CLEAR(val);
-      Py_CLEAR(tb);
+      PyObject* pyexc = PyErr_GetRaisedException();
+      exc = JsProxy_VAL(pyexc);
+      Py_DECREF(pyexc);
     } else {
       exc = wrap_exception(); // cannot fail.
     }
@@ -1142,10 +1139,7 @@ _agen_handle_result_js_c(PyObject* set_result,
 return_error:
   if (e == NULL) {
     // Grab e from error flag
-    PyObject *tp, *tb;
-    PyErr_Fetch(&tp, &e, &tb);
-    Py_CLEAR(tp);
-    Py_CLEAR(tb);
+    e = PyErr_GetRaisedException();
   }
   if (closing && (PyErr_GivenExceptionMatches(e, PyExc_StopAsyncIteration) ||
                   PyErr_GivenExceptionMatches(e, PyExc_GeneratorExit))) {
@@ -3744,8 +3738,8 @@ JsProxy_create_subtype(int flags)
   methods[cur_method++] = JsProxy_to_weakref_MethodDef;
   members[cur_member++] = (PyMemberDef){
     .name = "_sig",
-    .type = T_OBJECT,
-    .flags = READONLY,
+    .type = Py_T_OBJECT_EX,
+    .flags = Py_READONLY,
     .offset = offsetof(JsProxy, signature),
   };
 
@@ -3912,8 +3906,8 @@ skip_container_slots:
     methods[cur_method++] = JsMethod_Construct_MethodDef;
     members[cur_member++] = (PyMemberDef){
       .name = "__vectorcalloffset__",
-      .type = T_PYSSIZET,
-      .flags = READONLY,
+      .type = Py_T_PYSSIZET,
+      .flags = Py_READONLY,
       .offset =
         offsetof(JsProxy, tf) + offsetof(struct MethodFields, vectorcall),
     };
@@ -4150,9 +4144,10 @@ JsProxy_get_subtype(int flags)
   FAIL_RETURN_VALUE(NULL);
   DECLARE_PY_OBJECT(flags_key);
   flags_key = PyLong_FromLong(flags);
-  PyObject* type = PyDict_GetItemWithError(JsProxy_TypeDict, flags_key);
-  Py_XINCREF(type);
-  if (type != NULL || PyErr_Occurred()) {
+  PyObject* type;
+  int found = PyDict_GetItemRef(JsProxy_TypeDict, flags_key, &type);
+  FAIL_IF_MINUS_ONE(found);
+  if (found) {
     return (PyTypeObject*)type;
   }
   type = JsProxy_create_subtype(flags);

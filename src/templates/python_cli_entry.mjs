@@ -1,5 +1,6 @@
 import { loadPyodide } from "./pyodide.mjs";
-import { readdirSync, statSync } from "fs";
+import { existsSync, readdirSync, statSync } from "fs";
+import { dirname, join } from "path";
 
 /**
  * Convert an ordinary Windows absolute drive path to its mounted Emscripten
@@ -18,6 +19,27 @@ function windowsPathToUnix(path) {
   }
 
   return `/${match[1].toLowerCase()}${path.slice(2).replace(/[\\/]+/g, "/")}`;
+}
+
+/**
+ * Inverse of windowsPathToUnix: convert a mounted Emscripten drive path back
+ * to a native Windows path.
+ *
+ * For example, "/c/path/to/file" becomes "C:\path\to\file". Other paths are
+ * returned unchanged.
+ */
+function unixPathToWindows(path) {
+  if (process.platform !== "win32") {
+    return path;
+  }
+
+  const match = /^\/([a-z])(?:\/|$)/.exec(path);
+  if (!match) {
+    return path;
+  }
+
+  const rest = path.slice(2).replace(/\//g, "\\");
+  return `${match[1].toUpperCase()}:${rest || "\\"}`;
 }
 
 /**
@@ -114,6 +136,28 @@ const _sysExecutable = process.argv[thisProgramIndex].slice(
 );
 
 /**
+ * Return the virtual environment that Python is run from, if any.
+ *
+ * VIRTUAL_ENV is set when the venv is activated. Otherwise, on Windows, a venv
+ * created by uv has a trampoline at venv\Scripts\python.exe that runs this
+ * interpreter and sets __PYVENV_LAUNCHER__ to its own path, like CPython's venv
+ * launcher. CPython's getpath only reads it on Windows and macOS, so detect the
+ * venv here.
+ */
+function getVirtualEnv() {
+  if (process.env.VIRTUAL_ENV) {
+    return process.env.VIRTUAL_ENV;
+  }
+  const launcher = process.env.__PYVENV_LAUNCHER__;
+  if (process.platform !== "win32" || !launcher) {
+    return undefined;
+  }
+  const venv = dirname(dirname(launcher));
+  return existsSync(join(venv, "pyvenv.cfg")) ? venv : undefined;
+}
+const virtualEnv = getVirtualEnv();
+
+/**
  * Return the paths to mount into the Emscripten file system.
  * This is used only on Windows to determine which drives to mount.
  *
@@ -127,8 +171,14 @@ function getWindowsPathCandidates() {
     process.cwd(),
     _sysExecutable,
     ...process.argv.slice(thisProgramIndex + 1),
-    process.env.VIRTUAL_ENV,
+    virtualEnv,
     ...pythonPath,
+    // uv runs its interpreter query script from its cache directory, which
+    // may be on a different drive (by default %LOCALAPPDATA%\uv\cache).
+    // WindowsToLinuxPathFinder maps the native path in sys.path to the mount.
+    ...(process.env.UV !== undefined
+      ? [process.env.UV_CACHE_DIR, process.env.LOCALAPPDATA]
+      : []),
   ];
 }
 
@@ -148,7 +198,10 @@ function patchPlatformForUv(py) {
     return;
   }
 
-  const virtualEnvPrefix = process.env.VIRTUAL_ENV || "/";
+  const virtualEnvPrefix = virtualEnv || "/";
+  const baseExecutable = unixPathToWindows(
+    py.runPython("import sys; sys._base_executable"),
+  );
   py.runPython(
     `
     import sys
@@ -156,6 +209,7 @@ function patchPlatformForUv(py) {
     import os, ntpath, posixpath
     sys.prefix = "${escapeWindowsPath(virtualEnvPrefix)}"
     sys.executable = "${escapeWindowsPath(_sysExecutable)}"
+    sys._base_executable = "${escapeWindowsPath(baseExecutable)}"
     sysconfig._INSTALL_SCHEMES['venv'] = sysconfig._INSTALL_SCHEMES['nt_venv']
     def _abspath(path):
       """uv tries to call abspath on a windows path, make it work"""
@@ -176,7 +230,7 @@ function calculateSysPath(py) {
   // In this case, Python will not be able to setup the sys.path correctly by itself,
   // so we need to manually add the site-packages path to sys.path.
   if (process.platform === "win32") {
-    const virtualEnvPrefix = process.env.VIRTUAL_ENV;
+    const virtualEnvPrefix = virtualEnv;
     if (!virtualEnvPrefix) {
       return;
     }

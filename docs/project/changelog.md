@@ -19,6 +19,30 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
+  virtual environment on Windows.
+  {pr}`6630`
+
+- {{ Breaking }} Removed support for JSPI with Node 20. This support used an
+  early version of the JSPI proposal. Node 20 is end of life since March 2026.
+  {pr}`6465`
+
+- {{ Fix }} With JSPI, `asyncio.Runner` and `asyncio.run(..., loop_factory=...)`
+  can now be used while the `WebLoop` is running, like `asyncio.run()`.
+  {pr}`6633`
+
+- {{ Fix }} The running event loop is now saved and restored per task when stack
+  switching, so the loop that a `WebLoop` callback installs no longer leaks into
+  code that runs later, such as calls from JavaScript.
+  {pr}`6633`
+
+- {{ Breaking }} `WebLoop.close()` now closes the event loop instead of being
+  ignored, except on the event loop that Pyodide starts with. A closed loop
+  discards the callbacks it has not run yet and raises
+  `RuntimeError("Event loop is closed")` when asked to schedule new ones. This
+  affects loops made by `asyncio.new_event_loop()` and `asyncio.Runner`.
+  {pr}`6633`
+
 - {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
   119, Safari 17.4, and Node.js 22.3.
   {pr}`6465` {pr}`6637` {pr}`6658`
@@ -171,6 +195,9 @@ myst:
   crashing WebAssembly, and no longer leaks references to the iterable or its
   yielded elements.
   {pr}`6660`
+
+- {{ Fix }} Fixed a bug where SystemError was thrown when a JS iterator's next() returns null.
+  {pr}`6635`
 
 ## Version 314.0.8
 
