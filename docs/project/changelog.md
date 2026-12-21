@@ -19,6 +19,11 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed failed TCP connections under `NodeSockFS` triggering an
+  unhandled promise rejection in Node.js and leaving the socket stuck in
+  `EISCONN` on retry.
+  {pr}`6670`
+
 - {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
   virtual environment on Windows.
   {pr}`6630`

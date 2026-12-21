@@ -237,6 +237,66 @@ def test_socket_connection_refused(selenium_nodesock):
     run(selenium_nodesock, port)
 
 
+def test_socket_connect_retry_after_refused(selenium_nodesock):
+    """A refused connect() must not trigger an unhandled rejection or leave the socket stuck in EISCONN."""
+
+    def handler(conn, _addr):
+        data = conn.recv(1024)
+        conn.sendall(data)
+
+    selenium_nodesock.run_js(
+        """
+        globalThis.__unhandledRejections = [];
+        globalThis.__onUnhandledRejection = (reason) => {
+            globalThis.__unhandledRejections.push(String(reason));
+        };
+        process.on("unhandledRejection", globalThis.__onUnhandledRejection);
+        """
+    )
+
+    @run_in_pyodide(packages=["pytest"])
+    def run(selenium, closed_port, host, listen_port):
+        import socket
+
+        import pytest
+
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        with pytest.raises(ConnectionRefusedError):
+            s.connect(("127.0.0.1", closed_port))
+
+        s.connect((host, listen_port))
+        s.sendall(b"ping")
+        response = s.recv(1024)
+        s.close()
+        return response
+
+    try:
+        with tcp_server(handler) as (host, listen_port):
+            tmp = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            tmp.bind(("127.0.0.1", 0))
+            _, closed_port = tmp.getsockname()
+            tmp.close()
+
+            result = run(selenium_nodesock, closed_port, host, listen_port)
+            assert result == b"ping"
+
+        rejections = selenium_nodesock.run_js(
+            """
+            await new Promise((r) => setTimeout(r, 50));
+            return globalThis.__unhandledRejections;
+            """
+        )
+        assert rejections == [], f"Unexpected unhandled rejections: {rejections}"
+    finally:
+        selenium_nodesock.run_js(
+            """
+            process.off("unhandledRejection", globalThis.__onUnhandledRejection);
+            delete globalThis.__onUnhandledRejection;
+            delete globalThis.__unhandledRejections;
+            """
+        )
+
+
 def test_socket_recv_after_close(selenium_nodesock):
     """Test receiving data after server closes connection."""
 
