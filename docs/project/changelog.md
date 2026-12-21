@@ -204,6 +204,10 @@ myst:
 - {{ Fix }} Fixed a bug where SystemError was thrown when a JS iterator's next() returns null.
   {pr}`6635`
 
+- {{ Fix }} Calling `bind_sig()` or `as_py_json()` on non-callable `JsProxy`
+  objects (such as buffers or errors) no longer crashes the runtime.
+  {pr}`6662`
+
 ## Version 314.0.8
 
 _November 13, 2026_
