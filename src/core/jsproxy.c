@@ -191,24 +191,14 @@ JsProxy_getflags(PyObject* self)
   return ((JsProxy*)self)->js_type_flags;
 }
 
-#define OBJMAP_PY_JSON 1
-
-static int
-JsProxy_get_objmap_flags(PyObject* self)
-{
-  int flags = JsProxy_getflags(self);
-  bool py_json = !!(flags & (IS_PY_JSON_DICT | IS_PY_JSON_SEQUENCE));
-  return py_json ? OBJMAP_PY_JSON : 0;
-}
-
-int
+static bool
 JsProxy_is_py_json(PyObject* self)
 {
   return !!(JsProxy_getflags(self) & (IS_PY_JSON_DICT | IS_PY_JSON_SEQUENCE));
 }
 
 static PyObject*
-js2python_objmap(JsVal jsval, int flags)
+js2python_objmap(JsVal jsval, bool is_py_json)
 {
   PyObject* result = NULL;
 
@@ -216,13 +206,13 @@ js2python_objmap(JsVal jsval, int flags)
   if (result != NULL) {
     return result;
   }
-  return JsProxy_create_objmap(jsval, flags);
+  return JsProxy_create_objmap(jsval, is_py_json);
 }
 
 PyObject*
 js2python_as_py_json(JsVal jsval)
 {
-  return js2python_objmap(jsval, OBJMAP_PY_JSON);
+  return js2python_objmap(jsval, true);
 }
 
 #define INCLUDE_OBJMAP_METHODS(flags)                                          \
@@ -693,7 +683,7 @@ JsProxy_GetIter(PyObject* self)
   FAIL_RETURN_VALUE(NULL);
   JsVal iter = JsProxy_GetIter_js(JsProxy_VAL(self));
   FAIL_IF_JS_ERROR(iter);
-  return js2python_objmap(iter, JsProxy_get_objmap_flags(self));
+  return js2python_objmap(iter, JsProxy_is_py_json(self));
 }
 
 // clang-format off
@@ -723,7 +713,7 @@ handle_next_result_js,
 });
 
 PySendResult
-handle_next_result(JsVal next_res, PyObject** result, int objmap_flags){
+handle_next_result(JsVal next_res, PyObject** result, bool is_py_json){
   FAIL_RETURN_VALUE(PYGEN_ERROR);
   *result = NULL;
   char* msg = NULL;
@@ -744,7 +734,7 @@ handle_next_result(JsVal next_res, PyObject** result, int objmap_flags){
   // so pyvalue will be set to Py_None.
   *result = js2python_immutable(jsresult);
   if (!*result) {
-    *result = JsProxy_create_objmap(jsresult, objmap_flags);
+    *result = JsProxy_create_objmap(jsresult, is_py_json);
   }
   FAIL_IF_NULL(*result);
   if(pyproxy_Check(jsresult)) {
@@ -779,7 +769,7 @@ JsProxy_am_send(PyObject* self, PyObject* arg, PyObject** result)
   JsVal next_res =
     JsvObject_CallMethodId_OneArg(JsProxy_VAL(self), &JsId_next, jsarg);
   FAIL_IF_JS_ERROR(next_res);
-  return handle_next_result(next_res, result, JsProxy_get_objmap_flags(self));
+  return handle_next_result(next_res, result, JsProxy_is_py_json(self));
 }
 
 PyObject*
@@ -997,7 +987,7 @@ JsGenerator_throw_inner(PyObject* self,
   JsVal throw_res = process_throw_args(self, typ, val, tb);
   FAIL_IF_JS_ERROR(throw_res);
   PyObject* result = NULL;
-  PySendResult ret = handle_next_result(throw_res, &result, 0);
+  PySendResult ret = handle_next_result(throw_res, &result, false);
   if (ret == PYGEN_RETURN) {
     if (Py_IsNone(result)) {
       PyErr_SetNone(PyExc_StopIteration);
@@ -1491,7 +1481,7 @@ JsArray_subscript(PyObject* self, PyObject* item)
       }
       FAIL();
     }
-    return js2python_objmap(jsresult, JsProxy_get_objmap_flags(self));
+    return js2python_objmap(jsresult, JsProxy_is_py_json(self));
   }
   if (PySlice_Check(item)) {
     Py_ssize_t start, stop, step;
@@ -1508,7 +1498,7 @@ JsArray_subscript(PyObject* self, PyObject* item)
         JsvArray_slice(JsProxy_VAL(self), slicelength, start, stop, step);
     }
     FAIL_IF_JS_ERROR(jsresult);
-    return js2python_objmap(jsresult, JsProxy_get_objmap_flags(self));
+    return js2python_objmap(jsresult, JsProxy_is_py_json(self));
   }
   PyErr_Format(PyExc_TypeError,
                "list indices must be integers or slices, not %.200s",
@@ -3008,7 +2998,7 @@ JsObjMap_subscript(PyObject* self, PyObject* pyidx)
   if (pyresult != NULL) {
     return pyresult;
   } else {
-    return JsProxy_create_objmap(result, JsProxy_get_objmap_flags(self));
+    return JsProxy_create_objmap(result, JsProxy_is_py_json(self));
   }
 }
 
@@ -4344,9 +4334,8 @@ JsProxy_create(JsVal object)
 }
 
 PyObject*
-JsProxy_create_objmap(JsVal object, int flags)
+JsProxy_create_objmap(JsVal object, bool is_py_json)
 {
-  bool is_py_json = !!(flags & OBJMAP_PY_JSON);
   int typeflags = JsProxy_compute_typeflags(object, is_py_json);
   if (typeflags == -1) {
     fail_test();
