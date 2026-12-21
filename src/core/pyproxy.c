@@ -743,7 +743,7 @@ _pyproxy_ownKeys(PyObject* pyobj)
 }
 
 /**
- * This sets up a call to _PyObject_Vectorcall. It's a helper function for
+ * This sets up a call to PyObject_Vectorcall. It's a helper function for
  * callPyObjectKwargs. This is the primary entrypoint from JavaScript into
  * Python code.
  *
@@ -818,7 +818,7 @@ _pyproxy_apply(PyObject* callable,
   // Tell callee that we left space for a self argument
   size_t nargs_with_flag = numposargs | PY_VECTORCALL_ARGUMENTS_OFFSET;
   DECLARE_PY_OBJECT(pyresult);
-  pyresult = _PyObject_Vectorcall(callable, pyargs, nargs_with_flag, pykwnames);
+  pyresult = PyObject_Vectorcall(callable, pyargs, nargs_with_flag, pykwnames);
   FAIL_IF_NULL(pyresult);
 
   return python2js(pyresult);

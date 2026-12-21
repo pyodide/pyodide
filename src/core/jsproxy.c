@@ -42,8 +42,6 @@
 #include "pyproxy.h"
 #include "python2js.h"
 
-#include "structmember.h"
-
 // clang-format off
 #define IS_ITERABLE         (1 << 0)
 #define IS_ITERATOR         (1 << 1)
@@ -989,11 +987,9 @@ process_throw_args(PyObject* self, PyObject* typ, PyObject* val, PyObject* tb)
   } else {
     JsVal exc;
     if (PyErr_ExceptionMatches(JsException)) {
-      PyErr_Fetch(&typ, &val, &tb);
-      exc = JsProxy_VAL(val);
-      Py_CLEAR(typ);
-      Py_CLEAR(val);
-      Py_CLEAR(tb);
+      PyObject* pyexc = PyErr_GetRaisedException();
+      exc = JsProxy_VAL(pyexc);
+      Py_DECREF(pyexc);
     } else {
       exc = wrap_exception(); // cannot fail.
     }
@@ -1161,10 +1157,7 @@ _agen_handle_result_js_c(PyObject* set_result,
 return_error:
   if (e == NULL) {
     // Grab e from error flag
-    PyObject *tp, *tb;
-    PyErr_Fetch(&tp, &e, &tb);
-    Py_CLEAR(tp);
-    Py_CLEAR(tb);
+    e = PyErr_GetRaisedException();
   }
   if (closing && (PyErr_GivenExceptionMatches(e, PyExc_StopAsyncIteration) ||
                   PyErr_GivenExceptionMatches(e, PyExc_GeneratorExit))) {
@@ -3808,8 +3801,8 @@ JsProxy_create_subtype(int flags)
   methods[cur_method++] = JsProxy_to_weakref_MethodDef;
   members[cur_member++] = (PyMemberDef){
     .name = "_sig",
-    .type = T_OBJECT,
-    .flags = READONLY,
+    .type = Py_T_OBJECT_EX,
+    .flags = Py_READONLY,
     .offset = offsetof(JsProxy, signature),
   };
 
@@ -3976,8 +3969,8 @@ skip_container_slots:
     methods[cur_method++] = JsMethod_Construct_MethodDef;
     members[cur_member++] = (PyMemberDef){
       .name = "__vectorcalloffset__",
-      .type = T_PYSSIZET,
-      .flags = READONLY,
+      .type = Py_T_PYSSIZET,
+      .flags = Py_READONLY,
       .offset =
         offsetof(JsProxy, tf) + offsetof(struct MethodFields, vectorcall),
     };
@@ -4217,9 +4210,10 @@ JsProxy_get_subtype(int flags)
   FAIL_RETURN_VALUE(NULL);
   DECLARE_PY_OBJECT(flags_key);
   flags_key = PyLong_FromLong(flags);
-  PyObject* type = PyDict_GetItemWithError(JsProxy_TypeDict, flags_key);
-  Py_XINCREF(type);
-  if (type != NULL || PyErr_Occurred()) {
+  PyObject* type;
+  int found = PyDict_GetItemRef(JsProxy_TypeDict, flags_key, &type);
+  FAIL_IF_MINUS_ONE(found);
+  if (found) {
     return (PyTypeObject*)type;
   }
   type = JsProxy_create_subtype(flags);
