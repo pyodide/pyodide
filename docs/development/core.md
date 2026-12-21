@@ -43,7 +43,7 @@ Lastly, the argument parsing functions `PyArg_ParseTuple`, `PyArg_Parse`, etc ar
 ### Python APIs to avoid:
 
 - `PyDict_GetItem`, `PyDict_GetItemString`, and `_PyDict_GetItemId`
-  These APIs do not do correct error reporting and there is talk in the Python community of deprecating them going forward. Instead, use `PyDict_GetItemWithError` and `_PyDict_GetItemIdWithError` (there is no `PyDict_GetItemStringWithError` API because use of `GetXString` APIs is also discouraged).
+  These APIs do not do correct error reporting and return borrowed references. Instead, use `PyDict_GetItemRef` (use of `GetXString` APIs is also discouraged, see below).
 
 - `PyObject_HasAttrString`, `PyObject_GetAttrString`, `PyDict_GetItemString`, `PyDict_SetItemString`, `PyMapping_HasKeyString` etc, etc.
   These APIs cause wasteful repeated string conversion.

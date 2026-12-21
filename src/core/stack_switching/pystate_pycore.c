@@ -44,6 +44,22 @@ pystate_set_trash_dealloc_nesting(PyThreadState* tstate, uint16_t depth)
 }
 
 /**
+ * asyncio records the running event loop on the thread state. Each task keeps
+ * its own, so that a task that suspends gets back the loop it was running when
+ * it resumes, and so that a loop installed by one task does not leak into code
+ * that runs later. Returns the old value (a strong reference or NULL) and
+ * steals a reference to `loop`.
+ */
+PyObject*
+pystate_swap_asyncio_running_loop(PyThreadState* tstate, PyObject* loop)
+{
+  _PyThreadStateImpl* impl = (_PyThreadStateImpl*)tstate;
+  PyObject* old = impl->asyncio_running_loop;
+  impl->asyncio_running_loop = loop;
+  return old;
+}
+
+/**
  * Free a chain of data stack chunks. This mirrors clear_datastack() in
  * CPython's pystate.c. Each task starts with datastack_chunk == NULL so the
  * frame allocator makes it a root chunk of its own, which never gets popped
