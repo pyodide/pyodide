@@ -11,24 +11,24 @@
 // syncify_catch_trampoline, where we do approximately:
 //
 // try {
-//    return suspendForPromise(x);
+//    return suspendForPromise(x, state);
 // } catch(e) {
-//    return set_syncify_error(e);
+//    return set_syncify_error(e, state);
 // }
 
 // clang-format off
-EM_JS(JsVal, suspendForPromise, (JsVal x), {
+EM_JS(JsVal, suspendForPromise, (JsVal x, JsVal state), {
   return Module.error;
 }
 
-async function inner(x) {
+async function inner(x, state) {
   try {
     return await x;
   } catch (e) {
     if (e && e.pyodide_fatal_error) {
       throw e;
     }
-    Module.syncify_error = e;
+    state.error = e;
     return Module.error;
   }
 }
@@ -39,24 +39,23 @@ if (jspiSupported) {
 // clang-format on
 
 // syncify_catch_trampoline calls suspendForPromise
-__externref_t syncify_catch_trampoline(__externref_t);
+__externref_t syncify_catch_trampoline(__externref_t, __externref_t);
 
 // Called by syncify_catch_trampoline when it catches a SuspendError.
-EM_JS(__externref_t, set_syncify_error, (__externref_t e), {
+EM_JS(__externref_t, set_syncify_error, (__externref_t e, __externref_t state), {
   // No fatal guard needed because the error must be a SuspendError.
-  Module.syncify_error = e;
+  state.error = e;
   return Module.error;
 })
 
-EM_JS(void, JsvPromise_Syncify_handleError, (void), {
-  if (!Module.syncify_error) {
+EM_JS(void, JsvPromise_Syncify_handleError, (JsVal state), {
+  if (!("error" in state)) {
     // In this case we tried to syncify in a context where there is no
     // suspender. JsProxy.c checks for this case and sets the error flag
     // appropriately.
     return;
   }
-  Module.handle_js_error(Module.syncify_error);
-  delete Module.syncify_error;
+  Module.handle_js_error(state.error);
 })
 
 /**
@@ -102,10 +101,10 @@ JsvPromise_Syncify(JsVal promise)
   if (JsvError_Check(state)) {
     return JS_ERROR;
   }
-  JsVal result = syncify_catch_trampoline(promise);
+  JsVal result = syncify_catch_trampoline(promise, state);
   restoreState(state);
   if (JsvError_Check(result)) {
-    JsvPromise_Syncify_handleError();
+    JsvPromise_Syncify_handleError(state);
   }
   return result;
 }
