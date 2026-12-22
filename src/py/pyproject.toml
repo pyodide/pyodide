@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "pyodide-py"
-version = "314.1.0.dev0"
+dynamic = ["version"]
 authors = [{name = "Pyodide developers"}]
 description = "A Python package providing core interpreter functionality for Pyodide"
 classifiers = [
@@ -31,3 +31,6 @@ include-package-data = false
 [tool.setuptools.packages.find]
 where = ["."]
 namespaces = false
+
+[tool.setuptools.dynamic]
+version = {attr = "pyodide.__version__"}
