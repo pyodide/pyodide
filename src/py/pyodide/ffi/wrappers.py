@@ -42,7 +42,13 @@ EVENT_LISTENERS: dict[
 
 
 def add_event_listener(
-    elt: JsDomElement, event: str, listener: Callable[[Any], None], **kwargs: Any
+    elt: JsDomElement,
+    event: str,
+    listener: Callable[[Any], None],
+    *,
+    once: bool = False,
+    capture: bool = False,
+    **kwargs: Any,
 ) -> None:
     """Wrapper for JavaScript's
     :js:meth:`~EventTarget.addEventListener` which automatically manages the lifetime of a
@@ -60,16 +66,23 @@ def add_event_listener(
         A callable to call when the named event type occurs. The ``listener`` will be
         passed the corresponding Event object from JavaScript.
 
+    once:
+        If ``True``, the listener is automatically removed after being invoked once.
+
+    capture:
+        If ``True``, events of this type will be dispatched to the registered
+        ``listener`` before being dispatched to any ``EventTarget`` beneath it in
+        the DOM tree.
+
     kwargs:
         Additional keyword arguments are passed along as the ``options`` object to
-        :js:meth:`~EventTarget.addEventListener` (for example, ``once=True``,
-        ``capture=True``, ``passive=True``, or ``signal=...``).
+        :js:meth:`~EventTarget.addEventListener` (for example, ``passive=True`` or
+        ``signal=...``).
     """
-    capture = bool(kwargs.get("capture", False))
-    key = (elt.js_id, event, listener, capture)
+    key = (elt.js_id, event, listener, bool(capture))
     weak_proxy: JsWeakRef[JsCallableDoubleProxy[[Any], None]]
     callback: Callable[[Any], None]
-    if kwargs.get("once"):
+    if once:
 
         def wrapper(e: Any, /) -> None:
             if EVENT_LISTENERS.get(key) is weak_proxy:
@@ -86,6 +99,10 @@ def add_event_listener(
     proxy = create_proxy(callback)
     # Use weakref so the proxy can be freed if DOM element is removed.
     weak_proxy = proxy.to_weakref()
+    if once:
+        kwargs["once"] = True
+    if capture:
+        kwargs["capture"] = True
     try:
         elt.addEventListener(event, cast(Callable[[Any], None], proxy), **kwargs)
     except BaseException:
@@ -95,7 +112,12 @@ def add_event_listener(
 
 
 def remove_event_listener(
-    elt: JsDomElement, event: str, listener: Callable[[Any], None], **kwargs: Any
+    elt: JsDomElement,
+    event: str,
+    listener: Callable[[Any], None],
+    *,
+    capture: bool = False,
+    **kwargs: Any,
 ) -> None:
     """Wrapper for JavaScript's
     :js:meth:`~EventTarget.removeEventListener` which automatically manages the
@@ -112,14 +134,18 @@ def remove_event_listener(
     listener:
         The callable to remove.
 
+    capture:
+        Whether the listener to be removed was registered as a capturing listener.
+
     kwargs:
         Additional keyword arguments are passed along as the ``options`` object to
-        :js:meth:`~EventTarget.removeEventListener` (for example, ``capture=True``).
+        :js:meth:`~EventTarget.removeEventListener`.
     """
-    capture = bool(kwargs.get("capture", False))
-    proxy = EVENT_LISTENERS.pop((elt.js_id, event, listener, capture)).deref()
+    proxy = EVENT_LISTENERS.pop((elt.js_id, event, listener, bool(capture))).deref()
     if proxy is None:
         return
+    if capture:
+        kwargs["capture"] = True
     elt.removeEventListener(event, cast(Callable[[Any], None], proxy), **kwargs)
     proxy.destroy()
 
