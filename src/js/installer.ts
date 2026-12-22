@@ -41,7 +41,7 @@ export class Installer {
         `Found ${dynlibs.length} dynamic libraries inside ${filename}`,
       );
 
-    await this.#dynlibLoader.loadDynlibs(dynlibs);
+    await this.#dynlibLoader.preloadDynlibs(dynlibs);
   }
 }
 
