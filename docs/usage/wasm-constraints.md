@@ -23,7 +23,8 @@ or via [patches](https://github.com/pyodide/pyodide/tree/main/cpython/patches).
   `webbrowser.open()`, `webbrowser.open_new()`, `webbrowser.open_new_tab()`.
 
 - zoneinfo: The zoneinfo package will only work if you install the timezone data using
-  the tzdata package (i.e. by calling `pyodide.loadPackage("tzdata")`)
+  the tzdata package (i.e. by calling `pyodide.loadPackage("tzdata")` or
+  `micropip.install("tzdata")`)
 
 - hashlib: Hash algorithms that are depending on OpenSSL are not available.
 

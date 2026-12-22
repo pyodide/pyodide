@@ -27,6 +27,7 @@ XFAIL_PACKAGES: dict[str, str] = {
     "coolprop": "slow",
     "psycopg-c": "the psycopg package should be imported before psycopg_c",
     "psycopg-binary": "the psycopg package should be imported before psycopg_binary",
+    "httpx2-jsfetch": "the httpx2 package should be imported before httpx2_jsfetch",
 }
 
 LOCKFILE_PATH = PYODIDE_ROOT / "dist" / "pyodide-lock.json"

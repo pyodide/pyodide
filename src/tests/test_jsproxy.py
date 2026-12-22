@@ -1405,6 +1405,69 @@ def test_raise_js_error(selenium):
 
 
 @run_in_pyodide
+def test_stackless_js_error(selenium):
+    import pytest
+
+    from pyodide.code import run_js
+    from pyodide.ffi import JsException
+
+    e = run_js(
+        """
+        const e = new TypeError("Load failed");
+        delete e.stack;
+        e
+        """
+    )
+    assert isinstance(e, JsException)
+    with pytest.raises(JsException, match="Load failed"):
+        raise e
+
+    # An object that only looks like an error is still not an error
+    o = run_js("({name: 'TypeError', message: 'Load failed'})")
+    assert not isinstance(o, JsException)
+
+
+@run_in_pyodide
+def test_stackless_js_error_thrown(selenium):
+    import pytest
+
+    from pyodide.code import run_js
+    from pyodide.ffi import JsException
+
+    f = run_js(
+        """
+        () => {
+            const e = new TypeError("Load failed");
+            delete e.stack;
+            throw e;
+        }
+        """
+    )
+    with pytest.raises(JsException, match="^TypeError: Load failed$"):
+        f()
+
+
+@run_in_pyodide
+async def test_stackless_js_error_rejected(selenium):
+    import pytest
+
+    from pyodide.code import run_js
+    from pyodide.ffi import JsException
+
+    f = run_js(
+        """
+        () => {
+            const e = new TypeError("Load failed");
+            delete e.stack;
+            return Promise.reject(e);
+        }
+        """
+    )
+    with pytest.raises(JsException, match="Load failed"):
+        await f()
+
+
+@run_in_pyodide
 def test_js_id(selenium):
     from pyodide.code import run_js
 
@@ -1667,6 +1730,86 @@ def test_array_extend(selenium_module_scope, l1, l2):
 
 
 @run_in_pyodide
+def test_array_extend_non_iterable(selenium_module_scope):
+    import pytest
+
+    from pyodide.code import run_js
+
+    arr = run_js("[]")
+    with pytest.raises(TypeError, match="not iterable"):
+        arr.extend(42)
+
+    with pytest.raises(TypeError, match="not iterable"):
+        _ = arr + 42
+
+    with pytest.raises(TypeError, match="not iterable"):
+        arr += 42
+
+    assert arr.to_py() == []
+
+
+@run_in_pyodide
+def test_array_extend_refcount(selenium_module_scope):
+    import sys
+
+    import pytest
+
+    from pyodide.code import run_js
+
+    # Non-empty list
+    lst = [1, 2]
+    before = sys.getrefcount(lst)
+    run_js("[]").extend(lst)
+    assert sys.getrefcount(lst) == before
+    _ = run_js("[]") + lst
+    assert sys.getrefcount(lst) == before
+
+    # Empty list
+    empty_lst: list[int] = []
+    before = sys.getrefcount(empty_lst)
+    run_js("[]").extend(empty_lst)
+    assert sys.getrefcount(empty_lst) == before
+    _ = run_js("[]") + empty_lst
+    assert sys.getrefcount(empty_lst) == before
+
+    # Non-empty tuple
+    tup = (1, 2)
+    before = sys.getrefcount(tup)
+    run_js("[]").extend(tup)
+    assert sys.getrefcount(tup) == before
+    _ = run_js("[]") + tup
+    assert sys.getrefcount(tup) == before
+
+    # Generator / non-list iterable and yielded items
+    item = "unique_jsarray_extend_str_" + str(123456789)
+    gen = (item for _ in range(5))
+    before_item = sys.getrefcount(item)
+    before_gen = sys.getrefcount(gen)
+    run_js("[]").extend(gen)
+    assert sys.getrefcount(gen) == before_gen
+    assert sys.getrefcount(item) == before_item
+
+    # Empty generator
+    empty_gen = (item for _ in range(0))
+    before_gen = sys.getrefcount(empty_gen)
+    run_js("[]").extend(empty_gen)
+    assert sys.getrefcount(empty_gen) == before_gen
+
+    # Generator that raises mid-iteration
+    def failing_gen():
+        yield item
+        raise ValueError("boom")
+
+    fgen = failing_gen()
+    before_item = sys.getrefcount(item)
+    before_gen = sys.getrefcount(fgen)
+    with pytest.raises(ValueError, match="boom"):
+        run_js("[]").extend(fgen)
+    assert sys.getrefcount(fgen) == before_gen
+    assert sys.getrefcount(item) == before_item
+
+
+@run_in_pyodide
 def test_typed_array(selenium):
     from pyodide.code import run_js
 
@@ -1860,7 +2003,7 @@ def test_jsproxy_match(selenium):
     assert x == 2
     assert y == 4
 
-    c = run_js("({a: 2, b: 5})").as_object_map()
+    c = run_js("({a: 2, b: 5})").as_py_json()
     match c:
         case {"a": x, "b": y}:
             pass
@@ -2035,7 +2178,7 @@ def test_mappings(selenium):
 
 
 @run_in_pyodide
-def test_jsproxy_as_object_map(selenium):
+def test_as_py_json_mapping(selenium):
     import pytest
 
     from pyodide.code import run_js
@@ -2044,7 +2187,7 @@ def test_jsproxy_as_object_map(selenium):
     o1 = run_js("({a : 2, b: 3, c: 77, 1 : 9})")
     with pytest.raises(TypeError, match="object is not subscriptable"):
         o1["a"]
-    o = o1.as_object_map()
+    o = o1.as_py_json()
     assert not isinstance(o1, JsMutableMap)
     assert isinstance(o, JsMutableMap)
     del o1
@@ -2079,13 +2222,13 @@ def test_jsproxy_as_object_map(selenium):
 
 
 @run_in_pyodide
-def test_object_map_mapping_methods(selenium):
+def test_as_py_json_mapping_methods(selenium):
     import pytest
 
     from pyodide.code import run_js
     from pyodide.ffi import JsMap, JsMutableMap
 
-    m = run_js("({1:2, 3:4})").as_object_map()
+    m = run_js("({1:2, 3:4})").as_py_json()
     assert isinstance(m, JsMap)
     assert isinstance(m, JsMutableMap)
     # Iterate using keys() function
@@ -2127,74 +2270,16 @@ def test_object_map_mapping_methods(selenium):
 
 
 @run_in_pyodide
-def test_as_object_map_heritable(selenium):
-    import pytest
-    from _pyodide_core import js_flags
-
-    from pyodide.code import run_js
-    from pyodide.ffi import JsMutableMap
-
-    flag = js_flags["IS_OBJECT_MAP"]
-
-    o = run_js("({1:{2: 9, 3: 77}, 3:{6: 5, 12: 3, 2: 9}})")
-    mh = o.as_object_map(hereditary=True)
-    mn = o.as_object_map(hereditary=False)
-
-    assert mh._js_type_flags & flag != 0
-    assert mn._js_type_flags & flag != 0
-    assert isinstance(mh, JsMutableMap)
-    assert isinstance(mn, JsMutableMap)
-
-    assert mh["1"]._js_type_flags & flag != 0
-    assert mn["1"]._js_type_flags & flag == 0
-    assert isinstance(mh["1"], JsMutableMap)
-    assert not isinstance(mn["1"], JsMutableMap)
-
-    assert mh["1"]["3"] == 77
-
-    with pytest.raises(TypeError):
-        mn["1"]["3"]
-
-    for x in mh.values():
-        assert x["2"] == 9
-
-    for x in mn.values():
-        with pytest.raises(TypeError):
-            x["2"]
-
-    n = mh.pop("1")
-    assert n["3"] == 77
-
-    o = run_js(
-        """({0:[], 1:new Uint8Array(), 2:new Error(), 3:new ArrayBuffer()})"""
-    ).as_object_map(hereditary=True)
-    assert o["0"]._js_type_flags & flag == 0
-    assert o["1"]._js_type_flags & flag == 0
-    assert o["2"]._js_type_flags & flag == 0
-    assert o["3"]._js_type_flags & flag == 0
-
-    o = run_js("""({1:{get(){}, 2: 1}, 2:new Map([["a", 1]])})""").as_object_map(
-        hereditary=True
-    )
-    assert o["1"]._js_type_flags & flag != 0
-    assert o["2"]._js_type_flags & flag != 0
-    assert "2" in o["1"]
-    assert "a" not in o["2"]
-
-
-@run_in_pyodide
-def test_as_object_map_presence(selenium):
+def test_as_py_json_presence(selenium):
     from pyodide.code import run_js
 
     for meth in ["[Symbol.iterator]", "get", "set"]:
         o = run_js(
             "({ %s(){} })" % meth,
         )
-        assert hasattr(o, "as_object_map")
         assert hasattr(o, "as_py_json")
 
     o = run_js("[]")
-    assert not hasattr(o, "as_object_map")
     assert hasattr(o, "as_py_json")
 
     for s in [
@@ -2205,7 +2290,6 @@ def test_as_object_map_presence(selenium):
         "() => {}",
     ]:
         o = run_js(s)
-        assert not hasattr(o, "as_object_map")
         assert not hasattr(o, "as_py_json")
 
 
@@ -2257,6 +2341,30 @@ def test_as_py_json(selenium):
     for x in [o, a]:
         assert json.dumps(x, default=default).replace(" ", "") == JSON.stringify(x)
         assert json.loads(json.dumps(x, default=default)) == x.to_py()
+
+
+@run_in_pyodide
+def test_jsproxy_non_callable_this_union(selenium):
+    from pyodide.code import run_js
+
+    class Sig:
+        pass
+
+    buf = run_js("new Uint8Array(100000)")
+    assert len(buf.bind_sig(Sig)) == 100000
+
+    err = run_js("new Error('boom')")
+    assert err.bind_sig(Sig).message == "boom"
+
+    err_arr = run_js("Object.assign([1, 2], {name: 'E', message: 'm', stack: 's'})")
+    assert err_arr.as_py_json()[0] == 1
+
+    # Callable with bound `this` preserves `this` across bind_sig
+    def fn_sig() -> int:
+        raise NotImplementedError
+
+    holder = run_js("({x: 42, f() { return this.x; }})")
+    assert holder.f.bind_sig(fn_sig)() == 42
 
 
 @run_in_pyodide
@@ -2328,7 +2436,7 @@ def test_gen_send_type_errors(selenium):
     import pytest
 
     from pyodide.code import run_js
-    from pyodide.ffi import JsAsyncIterator, JsGenerator, JsIterator
+    from pyodide.ffi import JsAsyncIterator, JsException, JsGenerator, JsIterator
 
     g = run_js(
         """
@@ -2361,6 +2469,26 @@ def test_gen_send_type_errors(selenium):
     )
     with pytest.raises(TypeError, match='Result has no "done" field.'):
         g.send(None)
+
+    g = run_js(
+        """
+        ({next(){ return null; }});
+        """
+    )
+    with pytest.raises(TypeError, match="Result should not be null"):
+        g.send(None)
+    with pytest.raises(TypeError, match="Result should not be null"):
+        next(g)
+
+    g = run_js(
+        """
+        ({next(){ return { get done() { throw new Error("oops"); } }; }});
+        """
+    )
+    with pytest.raises(JsException, match="oops"):
+        g.send(None)
+    with pytest.raises(JsException, match="oops"):
+        next(g)
 
 
 @run_in_pyodide
@@ -3232,3 +3360,50 @@ def test_jsproxy_attr_name_cache(selenium):
     o.from_ = 1
     assert run_js("(o) => o.from")(o) == 1
     assert o.from_ == 1
+
+
+@run_in_pyodide
+def test_jsproxy_many_traits_slots(selenium):
+    # Regression test: objects combining many traits (Array + iterator +
+    # async iterator + mapping-like + thenable + error-like) exceed the old
+    # fixed slots[20] buffer in JsProxy_create_subtype.
+    from pyodide.code import run_js
+    from pyodide.ffi import JsException, JsProxy
+
+    holder = run_js(
+        """
+        ({
+            multi: Object.assign([1, 2], {
+                next() { return { done: true }; },
+                get() {},
+                set() {},
+                has() { return false; },
+                then() {},
+                [Symbol.asyncIterator]() { return this; },
+            }),
+            multiError: Object.assign([3, 4], {
+                next() { return { done: true }; },
+                get() {},
+                set() {},
+                has() { return false; },
+                then() {},
+                [Symbol.asyncIterator]() { return this; },
+                name: "MultiError",
+                message: "boom",
+                stack: "stack",
+            }),
+        })
+        """
+    )
+
+    multi = holder.multi
+    assert len(multi) == 2
+    assert multi[0] == 1
+    assert multi.to_py() == [1, 2]
+    assert isinstance(multi, JsProxy)
+
+    multi_err = holder.multiError
+    assert len(multi_err) == 2
+    assert multi_err[0] == 3
+    assert multi_err.to_py() == [3, 4]
+    assert isinstance(multi_err, JsException)

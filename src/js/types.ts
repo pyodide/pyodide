@@ -6,7 +6,6 @@ import { type InFuncType } from "./streams";
 import { type RuntimeEnv } from "./environments";
 import type { initializeNodeSockFS } from "./fs/nodesockfs";
 import { SnapshotConfig } from "./snapshot";
-import { ResolvablePromise } from "./common/resolveable";
 import { PackageManager } from "./load-package";
 /**
  * @docgroup pyodide.ffi
@@ -181,7 +180,7 @@ declare global {
     ptr: number,
     jsargs: any[],
     num_pos_args: number,
-    kwargs_names: string[],
+    kwargs_names: string[] | undefined,
     num_kwargs: number,
   ) => any;
   export const __iscoroutinefunction: (a: number) => number;
@@ -290,9 +289,6 @@ export interface EmscriptenModule {
   canvas?: HTMLCanvasElement;
   addRunDependency(id: string): void;
   removeRunDependency(id: string): void;
-  getDylinkMetadata(binary: Uint8Array | WebAssembly.Module): {
-    neededDynlibs: string[];
-  };
 
   ERRNO_CODES: { [k: string]: number };
   stringToNewUTF8(x: string): number;
@@ -474,7 +470,7 @@ export type PackageLoadMetadata = {
   normalizedName: string;
   channel: string;
   depends: string[];
-  done: ResolvablePromise;
+  done: PromiseWithResolvers<void>;
   installPromise?: Promise<void>;
   packageData: LockfilePackage;
 };
@@ -520,8 +516,6 @@ export interface API {
   pyodide_base: any;
   globals: PyProxy;
   rawRun: (code: string) => [number, string];
-  runPythonInternal: (code: string) => any;
-  runPythonInternal_dict: any;
   saveState: () => any;
   restoreState: (state: any) => void;
   scheduleCallback: (callback: () => void, timeout: number) => void;
@@ -530,7 +524,6 @@ export interface API {
   importlib: any;
   _import_name_to_package_name: Map<string, string>;
   lockFilePromise: Promise<Lockfile | string>;
-  lockfile_unvendored_stdlibs: string[];
   lockfile_unvendored_stdlibs_and_test: string[];
   lockfile: Lockfile;
   lockfile_info: LockfileInfo;
@@ -543,12 +536,7 @@ export interface API {
     path: string,
     file_sub_resource_hash?: string | undefined,
   ) => Promise<Uint8Array>;
-  loadDynlib: (
-    lib: string,
-    global: boolean,
-    searchDirs?: string[] | undefined,
-    readFileFunc?: (path: string) => Uint8Array,
-  ) => Promise<void>;
+  loadDynlib: (lib: string) => Promise<void>;
   install: (
     buffer: Uint8Array,
     filename: string,
@@ -563,14 +551,11 @@ export interface API {
   restoreSnapshot(snapshot: Uint8Array): SnapshotConfig;
   serializeHiwireState(serializer?: (obj: any) => any): SnapshotConfig;
   makeSnapshot(serializer?: (obj: any) => any): Uint8Array;
-  saveSnapshot(): Uint8Array;
   getExpectedKeys(): any[];
   finalizeBootstrap: (
     fromSnapshot?: SnapshotConfig,
     snapshotDeserializer?: (obj: any) => any,
   ) => PyodideAPI;
-  syncUpSnapshotLoad3(conf: SnapshotConfig): void;
-  abortSignalAny: (signals: AbortSignal[]) => AbortSignal;
   version: string;
   abiVersion: string;
   pyVersionTuple: [number, number, number];

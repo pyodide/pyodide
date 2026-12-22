@@ -62,10 +62,17 @@ extensions = [
     "sphinx_issues",
     "sphinx_autodoc_typehints",
     "sphinx_design",  # Used for tabs in building-from-sources.md
+    "sphinxcontrib.mermaid",
 ]
 
 
 myst_enable_extensions = ["substitution", "attrs_inline"]
+# Render ```mermaid code blocks as diagrams, like GitHub does
+myst_fence_as_directive = ["mermaid"]
+# Size diagrams to their content instead of a fixed 500px height
+mermaid_height = "auto"
+# The theme inverts Mermaid diagrams in dark mode, so always draw them light
+mermaid_dark_theme = "default"
 
 js_language = "typescript"
 jsdoc_tsconfig_path = "../src/js/tsconfig.json"

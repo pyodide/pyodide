@@ -19,9 +19,41 @@ myst:
 
 ### General
 
+- {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
+  now returns a `email.message.Message` object instead of a `dict`. {pr}`6303`
+
+- {{ Fix }} Fixed failed TCP connections under `NodeSockFS` triggering an
+  unhandled promise rejection in Node.js and leaving the socket stuck in
+  `EISCONN` on retry.
+  {pr}`6670`
+
+- {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
+  virtual environment on Windows.
+  {pr}`6630`
+
 - {{ Breaking }} Removed support for JSPI with Node 20. This support used an
   early version of the JSPI proposal. Node 20 is end of life since March 2026.
   {pr}`6465`
+
+- {{ Fix }} With JSPI, `asyncio.Runner` and `asyncio.run(..., loop_factory=...)`
+  can now be used while the `WebLoop` is running, like `asyncio.run()`.
+  {pr}`6633`
+
+- {{ Fix }} The running event loop is now saved and restored per task when stack
+  switching, so the loop that a `WebLoop` callback installs no longer leaks into
+  code that runs later, such as calls from JavaScript.
+  {pr}`6633`
+
+- {{ Breaking }} `WebLoop.close()` now closes the event loop instead of being
+  ignored, except on the event loop that Pyodide starts with. A closed loop
+  discards the callbacks it has not run yet and raises
+  `RuntimeError("Event loop is closed")` when asked to schedule new ones. This
+  affects loops made by `asyncio.new_event_loop()` and `asyncio.Runner`.
+  {pr}`6633`
+
+- {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
+  119, Safari 17.4, and Node.js 22.3.
+  {pr}`6465` {pr}`6637` {pr}`6658`
 
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the
@@ -40,6 +72,10 @@ myst:
 - {{ Enhancement }} JSPI is now tested on Firefox, which enables it by default
   since Firefox 160.
   {pr}`6572`
+
+- {{ Fix }} JavaScript errors without a `stack` property are now converted to
+  `JsException`.
+  {pr}`6653`
 
 - {{ Fix }} The command line runner now exits with the status passed to
   `os._exit()` when it is called from an `atexit` handler, from an event loop
@@ -75,10 +111,25 @@ myst:
   fails to load or instantiate. Before, it never settled.
   {pr}`6584`
 
+- {{ Fix }} When the request for the lock file fails with an HTTP error, or
+  returns something that isn't JSON, {js:func}`~exports.loadPyodide` now
+  rejects saying which file failed and why. Before, it parsed the error page
+  as JSON and rejected with a bare `SyntaxError`.
+  {pr}`6615`
+
 - {{ API }} `pyodide.registerComlink()` is deprecated and has no effect. It
   never worked as intended: Comlink proxies were always detected like ordinary
   JavaScript objects.
   {pr}`6541`
+
+- {{ Fix }} Concurrent calls to {js:func}`~pyodide.loadPackage` with
+  `messageCallback` or `errorCallback` no longer race on shared callback state,
+  misroute log messages between calls, or leak callbacks to subsequent calls.
+  {pr}`6641`
+- {{ Fix }} Fixed an infinite loop and buffer over-read in
+  {js:func}`~pyodide.setStdin` when a custom `stdin` callback returns numeric
+  character codes, and returned immediately on zero-length reads.
+  {pr}`6636`
 
 ### Python API
 
@@ -97,7 +148,16 @@ myst:
   methods now raise `OSError` instead of `AttributeError`.
   {pr}`6601`
 
+- {{ Fix }} {py:func}`pyodide.code.relaxed_call` and
+  `PyProxy.callRelaxed` now work on callables that are not hashable,
+  such as instances of a dataclass that defines `__call__`.
+  {pr}`6589`
+
 ### Python / JavaScript type conversions
+
+- {{ Breaking }} Removed the deprecated `JsProxy.as_object_map()`. Use
+  {py:meth}`JsProxy.as_py_json() <pyodide.ffi.JsProxy.as_py_json>` instead.
+  {pr}`6665`
 
 - {{ Fix }} Fixed a memory leak that could occur when a JavaScript error passed
   through Python exception-handling code.
@@ -117,6 +177,39 @@ myst:
   that are also properties of `Object.prototype`, such as `toString` or
   `constructor`.
   {pr}`6566`
+
+- {{ Fix }} Fixed a stack buffer overflow in `JsProxy` subtype creation when
+  wrapping JavaScript objects that combine many traits (such as `Array`,
+  iterator, map-like, thenable, and error properties).
+  {pr}`6650`
+- {{ Fix }} Calling `throw()` on a JavaScript iterator obtained from a
+  `PyProxy` iterable no longer triggers a fatal error and now propagates the
+  thrown error to the caller while cleaning up the underlying Python iterator.
+  {pr}`6639`
+
+- {{ Fix }} Converting a big endian 64 bit integer buffer to JavaScript no
+  longer corrupts values such as `-1` in Safari and Bun. The byte swap went
+  through a `float64`, and JavaScriptCore replaces any value whose bytes look
+  like a NaN with a canonical NaN.
+  {pr}`6646`
+
+- {{ Fix }} Converting a `ctypes` array to JavaScript no longer returns the
+  first element repeated. `ctypes` does not fill in the strides of its buffers,
+  which Pyodide assumed were always present.
+  {pr}`6645`
+
+- {{ Fix }} Extending or concatenating a JavaScript `Array` proxy from Python
+  (`extend()`, `+`, `+=`) with a non-iterable now raises `TypeError` instead of
+  crashing WebAssembly, and no longer leaks references to the iterable or its
+  yielded elements.
+  {pr}`6660`
+
+- {{ Fix }} Fixed a bug where SystemError was thrown when a JS iterator's next() returns null.
+  {pr}`6635`
+
+- {{ Fix }} Calling `bind_sig()` or `as_py_json()` on non-callable `JsProxy`
+  objects (such as buffers or errors) no longer crashes the runtime.
+  {pr}`6662`
 
 ## Version 314.0.8
 

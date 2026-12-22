@@ -542,12 +542,22 @@ Module.pyproxy_destroy = function (
 function callPyObjectKwargs(ptrobj: number, jsargs: any[], kwargs: any) {
   // We don't do any checking for kwargs, checks are in PyProxy.callKwargs
   // which only is used when the keyword arguments come from the user.
-  const num_pos_args = jsargs.length;
   const kwargs_names = Object.keys(kwargs);
-  const kwargs_values = Object.values(kwargs);
-  const num_kwargs = kwargs_names.length;
-  jsargs.push(...kwargs_values);
+  jsargs.push(...Object.values(kwargs));
+  return callPyObjectImpl(ptrobj, jsargs, kwargs_names);
+}
 
+/**
+ * Call a Python object. jsargs holds the positional arguments followed by the
+ * values of the keyword arguments named in kwargs_names.
+ */
+function callPyObjectImpl(
+  ptrobj: number,
+  jsargs: any[],
+  kwargs_names?: string[],
+) {
+  const num_kwargs = kwargs_names?.length ?? 0;
+  const num_pos_args = jsargs.length - num_kwargs;
   let result;
   try {
     Py_ENTER();
@@ -675,7 +685,7 @@ Module.callPyObjectMaybePromising = async function (
 };
 
 Module.callPyObject = function (ptrobj: number, jsargs: any) {
-  return callPyObjectKwargs(ptrobj, jsargs, {});
+  return callPyObjectImpl(ptrobj, jsargs);
 };
 
 export interface PyProxy {
@@ -1133,11 +1143,16 @@ function* iter_helper(
   const to_destroy = [];
   try {
     while (true) {
-      Py_ENTER();
-      const item = __pyproxy_iter_next(iterptr, proxyCache, is_json_adaptor);
-      Py_EXIT();
-      if (item === Module.error) {
-        break;
+      let item;
+      try {
+        Py_ENTER();
+        item = __pyproxy_iter_next(iterptr, proxyCache, is_json_adaptor);
+        Py_EXIT();
+        if (item === Module.error) {
+          break;
+        }
+      } catch (e) {
+        API.fatal_error(e);
       }
       yield item;
       // If it's a json adaptor, we cached the result so we don't need to
@@ -1147,8 +1162,6 @@ function* iter_helper(
         to_destroy.push(item);
       }
     }
-  } catch (e) {
-    API.fatal_error(e);
   } finally {
     Module.finalizationRegistry.unregister(token);
     _Py_DecRef(iterptr);
@@ -2641,16 +2654,11 @@ export class PyAwaitableMethods {
       // Destroyed and promise wasn't resolved. Raise error!
       _getAttrs(this);
     }
-    let resolveHandle: (v: any) => void;
-    let rejectHandle: (e: any) => void;
-    let promise = new Promise((resolve, reject) => {
-      resolveHandle = resolve;
-      rejectHandle = reject;
-    });
+    const { promise, resolve, reject } = Promise.withResolvers<any>();
     let err;
     try {
       Py_ENTER();
-      err = __pyproxy_ensure_future(ptr, resolveHandle!, rejectHandle!);
+      err = __pyproxy_ensure_future(ptr, resolve, reject);
       Py_EXIT();
     } catch (e) {
       API.fatal_error(e);
@@ -3007,12 +3015,10 @@ let type_to_array_map: Map<string, any> = new Map([
   ["u16", Uint16Array],
   ["i32", Int32Array],
   ["u32", Uint32Array],
-  ["i32", Int32Array],
-  ["u32", Uint32Array],
-  // if these aren't available, will be globalThis.BigInt64Array will be
-  // undefined rather than raising a ReferenceError.
-  ["i64", globalThis.BigInt64Array],
-  ["u64", globalThis.BigUint64Array],
+  ["i64", BigInt64Array],
+  ["u64", BigUint64Array],
+  // If Float16Array isn't available, globalThis.Float16Array will be undefined
+  // rather than raising a ReferenceError.
   ["f16", globalThis.Float16Array],
   ["f32", Float32Array],
   ["f64", Float64Array],
@@ -3059,7 +3065,7 @@ export class PyBufferMethods {
    *
    * @param type The type of the :js:attr:`~pyodide.ffi.PyBufferView.data` field
    * in the output. Should be one of: ``"i8"``, ``"u8"``, ``"u8clamped"``,
-   * ``"i16"``, ``"u16"``, ``"i32"``, ``"u32"``, ``"i32"``, ``"u32"``,
+   * ``"i16"``, ``"u16"``, ``"i32"``, ``"u32"``,
    * ``"i64"``, ``"u64"``, ``"f16"``, ``"f32"``, ``"f64"``, or ``"dataview"``.
    * This argument is optional, if absent
    * :js:meth:`~pyodide.ffi.PyBuffer.getBuffer` will try to determine the

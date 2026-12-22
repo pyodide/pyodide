@@ -65,6 +65,7 @@ Using Pyodide
    usage/type-conversions.md
    usage/keyboard-interrupts.md
    usage/streams.md
+   usage/async-safety.md
    usage/api-reference.md
    usage/faq.md
    usage/examples.md

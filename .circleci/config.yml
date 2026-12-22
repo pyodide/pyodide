@@ -77,7 +77,7 @@ jobs:
             source pyodide_env.sh
 
             ccache -z
-            make -C cpython
+            make -C cpython -j${PYODIDE_JOBS}
             ccache -s
 
       - run:

@@ -1,0 +1,33 @@
+From 18c1bd343d6669a90dfd85ea41d22346ac3bcb9d Mon Sep 17 00:00:00 2001
+From: Hood Chatham <roberthoodchatham@gmail.com>
+Date: Thu, 25 Jul 2024 14:28:57 +0200
+Subject: [PATCH 07/11] Hint to install tzdata when a time zone is not found
+
+---
+ Lib/zoneinfo/_common.py | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/Lib/zoneinfo/_common.py b/Lib/zoneinfo/_common.py
+index 03cc42149f9..bd549a9b389 100644
+--- a/Lib/zoneinfo/_common.py
++++ b/Lib/zoneinfo/_common.py
+@@ -15,6 +15,16 @@ def load_tzdata(key):
+             raise IsADirectoryError
+         return path.open("rb")
+     except (ImportError, FileNotFoundError, UnicodeEncodeError, IsADirectoryError):
++        import sys
++        if "tzdata" not in sys.modules:
++            e = ZoneInfoNotFoundError(f"No time zone found with key {key}")
++            e.add_note(
++                "Pyodide does not include time zone data by default.\n"
++                "You can install the tzdata package by calling:\n"
++                '  await micropip.install("tzdata") in Python, or\n'
++                '  await pyodide.loadPackage("tzdata") in JavaScript'
++            )
++            raise e
+         # There are four types of exception that can be raised that all amount
+         # to "we cannot find this key":
+         #
+-- 
+2.55.0
+

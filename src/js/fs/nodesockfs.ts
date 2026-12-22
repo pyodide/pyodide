@@ -10,18 +10,10 @@
  *     go through NodeSockFS directly.
  */
 
-import {
-  init as initWinterCGSockets,
-  connect,
-  Socket as WinterCGSocket,
-} from "./wintercg-sockets";
+import { connect, Socket as WinterCGSocket } from "./wintercg-sockets";
 import type { SocketOptions, ConnectFunc } from "./wintercg-sockets";
 import type { FSStream, FSNode } from "../types";
 import { sleep } from "../scheduler";
-import {
-  createResolvable,
-  type ResolvablePromise,
-} from "../common/resolveable";
 
 interface NodeSock {
   family: number;
@@ -51,7 +43,7 @@ interface NodeSock {
    * Promise that resolves when data is available
    * Used in blocking mode to suspend the WASM stack until data is available.
    */
-  dataAvailable: ResolvablePromise | null;
+  dataAvailable: PromiseWithResolvers<void> | null;
 
   /** A read() call is in flight on the current ReadableStream reader. */
   readPending: boolean;
@@ -102,10 +94,7 @@ interface NodeSock {
 export async function initializeNodeSockFS(
   connectFunc?: ConnectFunc,
 ): Promise<void> {
-  if (!connectFunc) {
-    await initWinterCGSockets();
-    connectFunc = connect;
-  }
+  connectFunc ??= connect;
 
   const module = Module;
   const FS = module.FS;
@@ -194,9 +183,9 @@ export async function initializeNodeSockFS(
     if (!sock.reader) {
       return Promise.resolve();
     }
-    sock.dataAvailable ??= createResolvable();
+    sock.dataAvailable ??= Promise.withResolvers<void>();
     startRead(sock);
-    return sock.dataAvailable;
+    return sock.dataAvailable.promise;
   }
 
   function drainBuffer(sock: NodeSock, length: number): Uint8Array {
@@ -358,28 +347,35 @@ export async function initializeNodeSockFS(
       );
 
       sock.wcgSocket = wcgSocket;
+      // Track when the underlying transport closes. Attach before awaiting
+      // `opened` because a connect error rejects both `opened` and `closed`.
+      wcgSocket.closed.then(
+        () => {
+          if (sock.wcgSocket === wcgSocket && sock.connected) {
+            sock.closed = true;
+          }
+        },
+        () => {
+          if (sock.wcgSocket === wcgSocket && sock.connected) {
+            sock.closed = true;
+          }
+        },
+      );
 
       try {
         await wcgSocket.opened;
+        sock.error = null;
         sock.connected = true;
         sock.connecting = false;
         sock.reader =
           wcgSocket.readable.getReader() as ReadableStreamDefaultReader<Uint8Array>;
         sock.writer =
           wcgSocket.writable.getWriter() as WritableStreamDefaultWriter<Uint8Array>;
-
-        // Track when the underlying transport closes.
-        // Swallow any errors while closing sockets.
-        wcgSocket.closed.then(
-          () => {
-            sock.closed = true;
-          },
-          () => {
-            sock.closed = true;
-          },
-        );
         return 0;
       } catch (err: unknown) {
+        if (sock.wcgSocket === wcgSocket) {
+          sock.wcgSocket = null;
+        }
         sock.error = cDefs.ECONNREFUSED;
         sock.connecting = false;
         return -sock.error;

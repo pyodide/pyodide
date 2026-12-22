@@ -363,6 +363,93 @@ def test_custom_stdin_string_noautoeof(selenium):
         setStdin()
 
 
+@pytest.mark.parametrize("auto_eof", [True, False])
+@run_in_pyodide
+def test_custom_stdin_multibyte_small_buffer(selenium, auto_eof):
+    import os
+
+    from pyodide.code import run_js
+    from pyodide_js import setStdin
+
+    stdin = run_js(
+        """
+        const sg = ["😀", "é", null][Symbol.iterator]();
+        () => sg.next().value;
+        """
+    )
+    try:
+        setStdin(stdin=stdin, autoEOF=auto_eof)
+        chunks = []
+        while chunk := os.read(0, 1):
+            chunks.append(chunk)
+        assert b"".join(chunks).decode("utf-8") == "😀\né\n"
+    finally:
+        setStdin()
+
+
+@run_in_pyodide
+def test_custom_stdin_multibyte_buffer_boundary(selenium):
+    import sys
+
+    from pyodide.code import run_js
+    from pyodide_js import setStdin
+
+    expected = "a" * 8190 + "😀\n"
+    stdin = run_js(
+        """
+        const sg = ["a".repeat(8190) + "😀", null][Symbol.iterator]();
+        () => sg.next().value;
+        """
+    )
+    try:
+        setStdin(stdin=stdin, autoEOF=False)
+        assert sys.stdin.read() == expected
+    finally:
+        setStdin()
+
+
+@run_in_pyodide
+def test_custom_stdin_numeric(selenium):
+    import os
+
+    from pyodide.code import run_js
+    from pyodide_js import setStdin
+
+    try:
+        # Constant numeric generator should stop once buffer is full
+        setStdin(stdin=run_js("() => 65"))
+        assert os.read(0, 4) == b"AAAA"
+
+        # Finite numeric stream larger than read buffer should not drop bytes
+        stdin = run_js(
+            """
+            const sg = [0x61, 0x62, 0x63, 0x64, 0x65, null][Symbol.iterator]();
+            () => sg.next().value;
+            """
+        )
+        setStdin(stdin=stdin)
+        assert os.read(0, 2) == b"ab"
+        assert os.read(0, 2) == b"cd"
+        assert os.read(0, 2) == b"e"
+        assert os.read(0, 2) == b""
+
+        # Zero-length read should return immediately without calling stdin
+        stdin = run_js(
+            """
+            globalThis._stdinCalls = 0;
+            () => {
+                globalThis._stdinCalls++;
+                return 0x61;
+            };
+            """
+        )
+        setStdin(stdin=stdin)
+        assert os.read(0, 0) == b""
+        assert run_js("globalThis._stdinCalls") == 0
+    finally:
+        setStdin()
+
+
 @run_in_pyodide
 def test_stdin_error(selenium):
     import pytest

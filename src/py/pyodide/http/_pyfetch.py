@@ -17,11 +17,13 @@ from ._exceptions import (
     HttpStatusError,
 )
 
+if TYPE_CHECKING:
+    import email.message
+
 if IN_PYODIDE or TYPE_CHECKING:
     try:
         from js import AbortController, AbortSignal, Object, Request
         from js import fetch as _jsfetch
-        from pyodide_js._api import abortSignalAny
     except ImportError:
         pass
 else:
@@ -128,9 +130,18 @@ class FetchResponse:
         return self.js_response.bodyUsed
 
     @property
-    def headers(self) -> dict[str, str]:
-        """Response headers as dictionary."""
-        return Object.fromEntries(self.js_response.headers.entries()).to_py()
+    def headers(self) -> "email.message.Message":
+        """Response headers as an :py:class:`email.message.Message`."""
+        # email is expensive to import, so only import it when it is needed
+        import email.message
+
+        msg = email.message.Message()
+        js_headers = self.js_response.headers
+
+        for key, val in js_headers:
+            msg[key] = val
+
+        return msg
 
     @property
     def ok(self) -> bool:
@@ -375,7 +386,7 @@ async def pyfetch(
 
     controller = AbortController.new()
     if signal:
-        signal = abortSignalAny(to_js([signal, controller.signal]))
+        signal = AbortSignal.any(to_js([signal, controller.signal]))
     else:
         signal = controller.signal
     kwargs["signal"] = signal
