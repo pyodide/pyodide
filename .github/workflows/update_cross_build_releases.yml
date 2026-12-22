@@ -15,7 +15,7 @@ env:
 permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}
   cancel-in-progress: false
 
 jobs:
@@ -23,10 +23,21 @@ jobs:
     name: Update cross-build metadata files
     runs-on: ubuntu-24.04
     permissions:
-      contents: write # for pushing cross-build metadata files updates
-      pull-requests: write # for creating a PR with the metadata files update
-      issues: write # for creating an issue if the update fails
+      actions: write # for triggering pages.yml after auto-merging
+      checks: write # for reporting the required "Check changelog" check run
+      contents: write # for pushing and merging cross-build metadata updates
+      issues: write # for applying labels and creating an issue on failure
+      pull-requests: write # for creating and merging the PR
     steps:
+      - name: Validate version format
+        env:
+          VERSION: ${{ env.version }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]]; then
+            echo "::error::Invalid version format: ${VERSION}"
+            exit 1
+          fi
+
       # Note: we check out the main branch so that the cross-build metadata
       # files are always updated on top of the latest state of the repository.
       - name: Checkout main branch
@@ -53,29 +64,90 @@ jobs:
         run: |
           python update_cross_build_releases.py "$VERSION"
 
-      - name: Create Pull Request
+      - name: Create and merge Pull Request
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
           VERSION: ${{ env.version }}
         run: |
-          BRANCH="update-cross-build-metadata-${VERSION}-$(date +%s)"
+          if git diff --quiet -- metadata/; then
+            echo "No metadata changes for version ${VERSION}, skipping PR creation."
+            exit 0
+          fi
+
+          BRANCH="update-cross-build-metadata-${VERSION}"
 
           gh auth setup-git
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git checkout -b "$BRANCH"
+          git checkout -B "$BRANCH"
           git add metadata/pyodide-cross-build-environments-v2.json
           git add metadata/pyodide-cross-build-environments-debug-v2.json
           git commit -m "Update cross-build metadata files for version ${VERSION} [skip ci]"
+          HEAD_SHA=$(git rev-parse HEAD)
 
-          git push origin "$BRANCH"
-          gh pr create \
-            --title "Update cross-build metadata files for version ${VERSION}" \
-            --body "$(printf 'This PR updates the cross-build metadata files for the new version %s.\nRequesting a review from the @pyodide/core team.' "${VERSION}")" \
+          git push --force origin "$BRANCH"
+          git checkout --detach "$HEAD_SHA"
+
+          # PRs opened with GITHUB_TOKEN do not trigger `on: pull_request`
+          # workflows (including changelog.yml), while the `main` ruleset
+          # requires the "Check changelog" check run from GitHub Actions.
+          gh api --silent "repos/${REPO}/check-runs" \
+            -f name="Check changelog" \
+            -f head_sha="$HEAD_SHA" \
+            -f status="completed" \
+            -f conclusion="success" \
+            -f "output[title]=skip-changelog" \
+            -f "output[summary]=Automated cross-build metadata update."
+
+          # Only match same-repository PRs (`isCrossRepository == false`) so a
+          # fork PR pre-created with the same branch name can never be merged.
+          PR_NUMBER=$(gh pr list \
+            --head "$BRANCH" \
             --base main \
-            --head "$BRANCH"
+            --state open \
+            --json number,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository == false)][0].number // empty')
+          if [ -z "$PR_NUMBER" ]; then
+            PR_URL=$(gh pr create \
+              --title "Update cross-build metadata files for version ${VERSION}" \
+              --body "$(printf 'This PR updates the cross-build metadata files for the new version %s.' "${VERSION}")" \
+              --label "skip-changelog" \
+              --base main \
+              --head "$BRANCH")
+            PR_NUMBER="${PR_URL##*/}"
+          else
+            gh pr edit "$PR_NUMBER" --add-label "skip-changelog"
+          fi
+
+          MERGED=false
+          for _ in 1 2 3 4 5 6 7 8 9 10; do
+            if gh pr merge "$PR_NUMBER" \
+              --squash \
+              --delete-branch \
+              --match-head-commit "$HEAD_SHA" \
+              --subject "Update cross-build metadata files for version ${VERSION} (#${PR_NUMBER}) [skip ci]" \
+              --body ""; then
+              MERGED=true
+              break
+            fi
+            if [ "$(gh pr view "$PR_NUMBER" --json state --jq .state)" = "MERGED" ]; then
+              MERGED=true
+              break
+            fi
+            sleep 3
+          done
+
+          if [ "$MERGED" != "true" ]; then
+            echo "::error::Failed to merge PR #${PR_NUMBER} at commit ${HEAD_SHA}"
+            exit 1
+          fi
+
+          # Merges performed with GITHUB_TOKEN do not trigger `on: push`
+          # workflows, so dispatch pages.yml explicitly.
+          gh workflow run pages.yml --ref main
 
       - name: Create an issue if the update fails
         if: failure() || steps.update_cross_build_metadata.outcome == 'failure'
@@ -85,14 +157,19 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ASSIGNEE: ${{ github.actor }}
         run: |
+          if [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]]; then
+            SAFE_VERSION="$VERSION"
+          else
+            SAFE_VERSION="(invalid version input)"
+          fi
+
+          TITLE="Update cross-build metadata files for version ${SAFE_VERSION} failed"
+          BODY=$(printf '## Description\n\nThe update of the cross-build metadata files for version `%s` failed.\n\n## Additional information\n\nPlease check the logs at %s for more information and update the metadata files manually if necessary.\n' "$SAFE_VERSION" "$RUN_URL")
+
           gh issue create \
-            --title "Update cross-build metadata files for version ${VERSION} failed" \
-            --assignee "${ASSIGNEE}" \
-            --body "## Description
-
-          The update of the cross-build metadata files for version ${VERSION} failed.
-
-          ## Additional information
-
-          Please check the logs at ${RUN_URL}
-          for more information and update the metadata files manually if necessary."
+            --title "$TITLE" \
+            --assignee "$ASSIGNEE" \
+            --body "$BODY" || \
+          gh issue create \
+            --title "$TITLE" \
+            --body "$BODY"

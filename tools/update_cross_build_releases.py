@@ -1,10 +1,9 @@
 import argparse
 import hashlib
+import io
 import os
-import shutil
-import tempfile
-from collections.abc import Generator
-from contextlib import contextmanager
+import re
+import tarfile
 from pathlib import Path
 
 import requests
@@ -32,21 +31,34 @@ METADATA_FILE_DEBUG_V2 = (
 
 BASE_URL = "https://github.com/pyodide/pyodide/releases/download/{version}/xbuildenv-{version}.tar.gz"
 DEBUG_BASE_URL = "https://github.com/pyodide/pyodide/releases/download/{version}/xbuildenv-debug-{version}.tar.gz"
+MAKEFILE_ENVS_ARCHIVE_PATH = "xbuildenv/pyodide-root/Makefile.envs"
+
+VERSION_REGEX = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:(?:a|b|rc)[0-9]+)?$")
 
 # Pyodide build version that is compatible with the latest cross-build environment
 # Note for maintainers: update this value when there are breaking changes in the cross-build environment
 MIN_COMPATIBLE_PYODIDE_BUILD_VERSION = "0.26.0"
 
 
+def validate_version(version: str) -> str:
+    if not VERSION_REGEX.fullmatch(version):
+        raise ValueError(f"Invalid release version format: {version!r}")
+    return version
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser("Update cross-build environments files")
-    parser.add_argument("version", help="version of the cross-build environment")
+    parser.add_argument(
+        "version",
+        type=validate_version,
+        help="version of the cross-build environment",
+    )
 
     return parser.parse_args()
 
 
 def get_archive(url: str) -> bytes | None:
-    resp = requests.get(url)
+    resp = requests.get(url, timeout=60)
     if resp.status_code == 404:
         return None
     resp.raise_for_status()
@@ -57,12 +69,13 @@ def get_archive(url: str) -> bytes | None:
 # If you want to test this locally, you can set a short-lived token
 # with GITHUB_TOKEN=$(gh auth token --scopes repo) to avoid hitting the rate limit.
 def get_published_at(version: str) -> str:
+    validate_version(version)
     url = f"https://api.github.com/repos/pyodide/pyodide/releases/tags/{version}"
     headers = {}
     token = os.environ.get("GITHUB_TOKEN")
     if token:
         headers["Authorization"] = f"Bearer {token}"
-    resp = requests.get(url, headers=headers)
+    resp = requests.get(url, headers=headers, timeout=30)
     resp.raise_for_status()
     return resp.json()["published_at"]
 
@@ -76,17 +89,17 @@ def parse_env_var(content: str, var_name: str) -> str:
     return ""
 
 
-@contextmanager
-def extract_archive(archive: bytes) -> Generator[Path]:
-    with tempfile.TemporaryDirectory() as tmp_dir:
-        tmp_dir_path = Path(tmp_dir)
-        archive_path = tmp_dir_path / "xbuildenv.tar.gz"
-        archive_path.write_bytes(archive)
-
-        # Extract the archive
-        shutil.unpack_archive(str(archive_path), extract_dir=tmp_dir)
-
-        yield tmp_dir_path
+def read_makefile_envs_from_archive(archive: bytes) -> str:
+    with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tf:
+        for member in tf:
+            if (
+                member.isfile()
+                and member.name.lstrip("./") == MAKEFILE_ENVS_ARCHIVE_PATH
+            ):
+                extracted = tf.extractfile(member)
+                if extracted is not None:
+                    return extracted.read().decode("utf-8")
+    raise RuntimeError(f"{MAKEFILE_ENVS_ARCHIVE_PATH} not found in cross-build archive")
 
 
 def add_version(
@@ -122,10 +135,10 @@ def add_version(
     return metadata.to_json()
 
 
-def main():
+def main() -> None:
     args = parse_args()
-
     version = args.version
+
     full_url = BASE_URL.format(version=version)
 
     content = get_archive(full_url)
@@ -133,12 +146,12 @@ def main():
         raise RuntimeError(f"Release tarball not found: {full_url}")
     digest = hashlib.sha256(content).hexdigest()
 
-    with extract_archive(content) as extracted:
-        makefile_path = extracted / "xbuildenv" / "pyodide-root" / "Makefile.envs"
-        makefile_content = makefile_path.read_text()
-        python_version = parse_env_var(makefile_content, "PYVERSION")
-        emscripten_version = parse_env_var(
-            makefile_content, "PYODIDE_EMSCRIPTEN_VERSION"
+    makefile_content = read_makefile_envs_from_archive(content)
+    python_version = parse_env_var(makefile_content, "PYVERSION")
+    emscripten_version = parse_env_var(makefile_content, "PYODIDE_EMSCRIPTEN_VERSION")
+    if not python_version or not emscripten_version:
+        raise RuntimeError(
+            "Failed to extract PYVERSION or PYODIDE_EMSCRIPTEN_VERSION from Makefile.envs"
         )
 
     published_at = get_published_at(version)
