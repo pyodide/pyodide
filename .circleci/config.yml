@@ -102,6 +102,7 @@ jobs:
           name: Clean up workspace
           command: |
             rm -rf cpython/{build,downloads}
+            rm -rf packages/*/build
 
       - persist_to_workspace:
           root: .
@@ -181,7 +182,7 @@ jobs:
       - run:
           name: Clean up package source files
           command: |
-            cd packages && find **/build ! -name '.packaged' -type f -exec rm -f {} +
+            find packages -path 'packages/*/build/*' ! -name '.packaged' -type f -exec rm -f {} +
 
       - store_artifacts:
           path: /root/repo/pyodide.tar.gz
