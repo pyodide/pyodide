@@ -199,7 +199,7 @@ jobs:
       - run:
           name: Clean up package source files
           command: |
-            cd packages && find **/build ! -name '.packaged' -type f -exec rm -f {} +
+            find packages -path 'packages/*/build/*' ! -name '.packaged' -type f -exec rm -f {} +
 
       - store_artifacts:
           path: /root/repo/pyodide.tar.gz
