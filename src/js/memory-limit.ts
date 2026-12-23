@@ -21,5 +21,6 @@ export function createLimitedMemory(
   return new WebAssembly.Memory({
     initial: Math.ceil(initialBytes / WASM_PAGE_SIZE),
     maximum: Math.min(Math.floor(maxMemoryBytes / WASM_PAGE_SIZE), MAX_PAGES),
+    shared: SHARED_MEMORY,
   });
 }

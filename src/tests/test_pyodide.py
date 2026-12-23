@@ -12,7 +12,12 @@ from typing import Any
 import pytest
 from pytest_pyodide import run_in_pyodide
 
-from conftest import DIST_PATH, PYODIDE_ROOT, strip_assertions_stderr
+from conftest import (
+    DIST_PATH,
+    PYODIDE_PTHREADS,
+    PYODIDE_ROOT,
+    strip_assertions_stderr,
+)
 from pyodide.code import CodeRunner, eval_code, find_imports, should_quiet  # noqa: E402
 
 
@@ -1971,6 +1976,10 @@ def test_relative_index_url(selenium, tmp_path):
         print_result(result)
 
 
+@pytest.mark.skipif(
+    PYODIDE_PTHREADS,
+    reason="pthread workers inherit --input-type from `node -e` and do not start",
+)
 @pytest.mark.xfail_browsers(chrome="Node only", firefox="Node only", safari="Node only")
 @pytest.mark.parametrize("wasm", ["truncated", "missing"])
 def test_loadPyodide_rejects_when_wasm_fails(selenium, tmp_path, wasm):

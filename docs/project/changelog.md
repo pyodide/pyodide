@@ -93,6 +93,11 @@ myst:
   In this case, stdin is now treated as empty and reading from it returns EOF.
   {pr}`6555`
 
+- {{ Feature }} Added an experimental, opt-in build with CPython threads
+  (`PYODIDE_PTHREADS=1 make`). It is a prototype and is not released. See
+  {ref}`pthreads-prototype`.
+  {pr}`6285`
+
 ### JavaScript API
 
 - {{ Fix }} {js:func}`~pyodide.loadPackage` now rejects with an
