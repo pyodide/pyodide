@@ -36,35 +36,117 @@ class DUMMY_DESTROYABLE:
 
 
 EVENT_LISTENERS: dict[
-    tuple[int, str, Callable[[Any], None]],
+    tuple[int, str, Callable[[Any], None], bool],
     JsWeakRef[JsCallableDoubleProxy[[Any], None]],
 ] = {}
 
 
 def add_event_listener(
-    elt: JsDomElement, event: str, listener: Callable[[Any], None]
+    elt: JsDomElement,
+    event: str,
+    listener: Callable[[Any], None],
+    *,
+    once: bool = False,
+    capture: bool = False,
+    **kwargs: Any,
 ) -> None:
     """Wrapper for JavaScript's
     :js:meth:`~EventTarget.addEventListener` which automatically manages the lifetime of a
     JsProxy corresponding to the ``listener`` parameter.
+
+    Parameters
+    ----------
+    elt:
+        The DOM element to attach the listener to.
+
+    event:
+        The event type to respond to.
+
+    listener:
+        A callable to call when the named event type occurs. The ``listener`` will be
+        passed the corresponding Event object from JavaScript.
+
+    once:
+        If ``True``, the listener is automatically removed after being invoked once.
+
+    capture:
+        If ``True``, events of this type will be dispatched to the registered
+        ``listener`` before being dispatched to any ``EventTarget`` beneath it in
+        the DOM tree.
+
+    kwargs:
+        Additional keyword arguments are passed along as the ``options`` object to
+        :js:meth:`~EventTarget.addEventListener` (for example, ``passive=True`` or
+        ``signal=...``).
     """
-    proxy = create_proxy(listener)
+    key = (elt.js_id, event, listener, bool(capture))
+    weak_proxy: JsWeakRef[JsCallableDoubleProxy[[Any], None]]
+    callback: Callable[[Any], None]
+    if once:
+
+        def wrapper(e: Any, /) -> None:
+            if EVENT_LISTENERS.get(key) is weak_proxy:
+                del EVENT_LISTENERS[key]
+            try:
+                listener(e)
+            finally:
+                if (p := weak_proxy.deref()) is not None:
+                    p.destroy()
+
+        callback = wrapper
+    else:
+        callback = listener
+    proxy = create_proxy(callback)
     # Use weakref so the proxy can be freed if DOM element is removed.
-    EVENT_LISTENERS[(elt.js_id, event, listener)] = proxy.to_weakref()
-    elt.addEventListener(event, cast(Callable[[Any], None], proxy))
+    weak_proxy = proxy.to_weakref()
+    if once:
+        kwargs["once"] = True
+    if capture:
+        kwargs["capture"] = True
+    try:
+        elt.addEventListener(event, cast(Callable[[Any], None], proxy), **kwargs)
+    except BaseException:
+        proxy.destroy()
+        raise
+    EVENT_LISTENERS[key] = weak_proxy
 
 
 def remove_event_listener(
-    elt: JsDomElement, event: str, listener: Callable[[Any], None]
+    elt: JsDomElement,
+    event: str,
+    listener: Callable[[Any], None],
+    *,
+    capture: bool = False,
+    **kwargs: Any,
 ) -> None:
     """Wrapper for JavaScript's
     :js:meth:`~EventTarget.removeEventListener` which automatically manages the
     lifetime of a JsProxy corresponding to the ``listener`` parameter.
+
+    Parameters
+    ----------
+    elt:
+        The DOM element that the listener is already attached to.
+
+    event:
+        The event type to remove the listener from.
+
+    listener:
+        The callable to remove.
+
+    capture:
+        Whether the listener to be removed was registered as a capturing listener.
+
+    kwargs:
+        Additional keyword arguments are passed along as the ``options`` object to
+        :js:meth:`~EventTarget.removeEventListener`.
     """
-    proxy = EVENT_LISTENERS.pop((elt.js_id, event, listener)).deref()
+    proxy = EVENT_LISTENERS.pop((elt.js_id, event, listener, bool(capture))).deref()
     if proxy is None:
         return
-    elt.removeEventListener(event, cast(Callable[[Any], None], proxy))
+    if capture:
+        kwargs["capture"] = True
+    elt.removeEventListener(event, cast(Callable[[Any], None], proxy), **kwargs)
     proxy.destroy()
 
 
