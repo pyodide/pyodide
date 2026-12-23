@@ -56,6 +56,20 @@ jobs:
             ./tools/calculate_build_cache_key.py > build_hash.txt
 
       - run:
+          name: calculate cache key for cpython
+          command: |
+            # Everything that goes into `make -C cpython`, plus the host Python
+            # version (used to build frozen modules and sysconfigdata).
+            git ls-files cpython emsdk Makefile.envs | LC_ALL=C sort \
+              | xargs sha256sum > cpython_cache_key.txt
+            python3 --version >> cpython_cache_key.txt
+            uname -m >> cpython_cache_key.txt
+
+      - restore_cache:
+          keys:
+            - -cpython-v1-dylink<< parameters.disable_dylink >>-{{ checksum "cpython_cache_key.txt" }}
+
+      - run:
           name: build emsdk
           no_output_timeout: 20m
           command: |
@@ -65,9 +79,24 @@ jobs:
           name: build cpython
           no_output_timeout: 20m
           command: |
+            if compgen -G "cpython/installs/python-*/lib/libpython3.*.a" > /dev/null; then
+              echo "Using CPython restored from the cache"
+              # The emsdk was just installed, so its .complete stamp is newer
+              # than the restored CPYTHONLIB. Touch CPYTHONLIB so that the
+              # top-level Makefile does not try to rebuild CPython.
+              touch cpython/installs/python-*/lib/python3.*/
+              exit 0
+            fi
+
             ccache -z
             make -C cpython -j${PYODIDE_JOBS}
             ccache -s
+
+      - save_cache:
+          paths:
+            - cpython/installs
+          # Saving is skipped if the key already exists.
+          key: -cpython-v1-dylink<< parameters.disable_dylink >>-{{ checksum "cpython_cache_key.txt" }}
 
       - run:
           name: build pyodide core
