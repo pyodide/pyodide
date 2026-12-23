@@ -49,7 +49,7 @@ export PATH := $(PYODIDE_EMSDK_DIR)/upstream/emscripten:$(PATH)
 endif
 endif
 
-# Ensure emcc uses the build Python (>= 3.10) rather than e.g. macOS /usr/bin/python3.
+# Ensure emcc uses the build Python rather than e.g. macOS /usr/bin/python3.
 export EMSDK_PYTHON ?= $(HOSTPYTHON)
 
 # Use ccache to speed up compilation if available, unless explicitly overridden.
