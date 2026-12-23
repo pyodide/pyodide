@@ -159,6 +159,10 @@ myst:
   `urllib.request.urlopen(url, timeout=10)`, failed with Node.js sockets.
   {pr}`6661`
 
+- {{ Fix }} {py:func}`pyodide.code.eval_code_async` no longer disables top-level
+  `await` when `flags` is passed.
+  {pr}`NNNN`
+
 ### Python / JavaScript type conversions
 
 - {{ Breaking }} Removed the deprecated `JsProxy.as_object_map()`. Use
