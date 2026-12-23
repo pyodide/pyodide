@@ -172,6 +172,100 @@ def test_syncify_error(selenium):
 
 
 @requires_jspi
+def test_syncify_concurrent_rejections(selenium):
+    res = selenium.run_js(
+        """
+        const ns = pyodide.toPy({});
+        pyodide.runPython(`
+            import asyncio
+            from pyodide.ffi import run_sync
+
+            class SyncFuture(asyncio.Future):
+                def __init__(self):
+                    super().__init__()
+                    self._cbs = []
+                def add_done_callback(self, fn, *, context=None):
+                    self._cbs.append(fn)
+                def set_exception(self, exc):
+                    super().set_exception(exc)
+                    for fn in self._cbs:
+                        fn(self)
+
+            f1, f2 = SyncFuture(), SyncFuture()
+            def wait(f):
+                try:
+                    run_sync(f)
+                except Exception as e:
+                    return f"{type(e).__name__}: {e}"
+            def reject_both():
+                f1.set_exception(ValueError("err1"))
+                f2.set_exception(TypeError("err2"))
+            def ready():
+                return len(f1._cbs) == 1 and len(f2._cbs) == 1
+        `, { globals: ns });
+        const [wait, f1, f2, rejectBoth, ready] = [
+            "wait",
+            "f1",
+            "f2",
+            "reject_both",
+            "ready",
+        ].map((k) => ns.get(k));
+        try {
+            const t1 = wait.callPromising(f1);
+            const t2 = wait.callPromising(f2);
+            while (!ready()) {
+                await new Promise((r) => setTimeout(r, 0));
+            }
+            rejectBoth();
+            return await Promise.all([t1, t2]);
+        } finally {
+            for (const p of [wait, f1, f2, rejectBoth, ready, ns]) {
+                p.destroy();
+            }
+        }
+        """
+    )
+    assert "ValueError: err1" in res[0] and "RuntimeError" not in res[0]
+    assert "TypeError: err2" in res[1] and "RuntimeError" not in res[1]
+
+
+@requires_jspi
+def test_syncify_falsy_rejections(selenium):
+    res = selenium.run_js(
+        """
+        const run = pyodide.runPython(`
+            import asyncio
+            from pyodide.ffi import JsException, run_sync
+            def _run():
+                try:
+                    run_sync(asyncio.Future())
+                except Exception as e:
+                    return f"{type(e).__name__}: {e}"
+            _run
+        `);
+        const sample = pyodide.runPython("import asyncio; asyncio.Future()");
+        const proto = Object.getPrototypeOf(sample);
+        sample.destroy();
+        const origThen = proto.then;
+        // Override PyAwaitable.then to deliver raw falsy JS rejections to JsvPromise_Syncify.
+        const values = [null, undefined, 0, -0, "", false, NaN, 0n];
+        try {
+            const out = [];
+            for (const v of values) {
+                proto.then = (ok, err) => Promise.reject(v).then(ok, err);
+                out.push(await run.callPromising());
+            }
+            return out;
+        } finally {
+            proto.then = origThen;
+            run.destroy();
+        }
+        """
+    )
+    assert all(r.startswith("JsException:") for r in res), res
+
+
+@requires_jspi
 @run_in_pyodide
 def test_syncify_null(selenium):
     from pyodide.code import run_js
