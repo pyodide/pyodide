@@ -160,7 +160,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: cpython/installs
-          key: cpython-v1-${{ runner.os }}-${{ runner.arch }}-py${{ needs.get_python_version.outputs.PYVERSION }}-${{ hashFiles('cpython/Makefile', 'cpython/Setup.local', 'cpython/adjust_sysconfig.py', 'cpython/patches/*', 'Makefile.envs', 'emsdk/Makefile', 'emsdk/patches/*') }}
+          key: cpython-v1-${{ runner.os }}-${{ runner.arch }}-py${{ needs.get_python_version.outputs.PYVERSION }}-${{ hashFiles('cpython/**', 'emsdk/**', 'Makefile.envs') }}
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:

@@ -60,9 +60,8 @@ jobs:
           command: |
             # Everything that goes into `make -C cpython`, plus the host Python
             # version (used to build frozen modules and sysconfigdata).
-            sha256sum cpython/Makefile cpython/Setup.local cpython/adjust_sysconfig.py \
-              cpython/patches/* Makefile.envs emsdk/Makefile emsdk/patches/* \
-              > cpython_cache_key.txt
+            git ls-files cpython emsdk Makefile.envs | LC_ALL=C sort \
+              | xargs sha256sum > cpython_cache_key.txt
             python3 --version >> cpython_cache_key.txt
             uname -m >> cpython_cache_key.txt
 
