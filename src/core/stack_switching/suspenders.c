@@ -42,22 +42,15 @@ if (jspiSupported) {
 __externref_t syncify_catch_trampoline(__externref_t, __externref_t);
 
 // Called by syncify_catch_trampoline when it catches a SuspendError.
-EM_JS(__externref_t,
-      set_syncify_error,
-      (__externref_t e, __externref_t state),
-      {
-        // No fatal guard needed because the error must be a SuspendError.
-        state.error = e;
-        return Module.error;
-      })
+// clang-format off
+EM_JS(__externref_t, set_syncify_error, (__externref_t e, __externref_t state), {
+  // No fatal guard needed because the error must be a SuspendError.
+  state.error = e;
+  return Module.error;
+})
+// clang-format on
 
 EM_JS(void, JsvPromise_Syncify_handleError, (JsVal state), {
-  if (!("error" in state)) {
-    // In this case we tried to syncify in a context where there is no
-    // suspender. JsProxy.c checks for this case and sets the error flag
-    // appropriately.
-    return;
-  }
   Module.handle_js_error(state.error);
 })
 
