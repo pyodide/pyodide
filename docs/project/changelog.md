@@ -161,7 +161,7 @@ myst:
 
 - {{ Fix }} {py:func}`pyodide.code.eval_code_async` no longer disables top-level
   `await` when `flags` is passed.
-  {pr}`NNNN`
+  {pr}`6686`
 
 ### Python / JavaScript type conversions
 
