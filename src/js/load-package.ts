@@ -445,8 +445,6 @@ export class PackageManager {
     logger: PackageLogger,
     checkIntegrity: boolean = true,
   ): Promise<Uint8Array> {
-    await ensureDirNode(this.installBaseUrl);
-
     let fileName, uri, fileSubResourceHash;
     if (pkg.channel === this.defaultChannel) {
       if (!(pkg.normalizedName in this.#api.lockfile_packages)) {
@@ -454,14 +452,20 @@ export class PackageManager {
       }
       const lockfilePackage = this.#api.lockfile_packages[pkg.normalizedName];
       fileName = lockfilePackage.file_name;
-      // TODO: Node caching logic assumes relative here...
       if (!isAbsolute(fileName) && !this.installBaseUrl) {
         throw new Error(
           `Lock file file_name for package "${pkg.name}" is relative path "${fileName}" but no packageBaseUrl provided to loadPyodide.`,
         );
       }
 
-      uri = resolvePath(fileName, this.installBaseUrl);
+      // Absolute lockfile entries already identify the source. In Node,
+      // resolving a URL as a filesystem path would corrupt it.
+      if (RUNTIME_ENV.IN_NODE && isAbsolute(fileName)) {
+        uri = fileName;
+      } else {
+        await ensureDirNode(this.installBaseUrl);
+        uri = resolvePath(fileName, this.installBaseUrl);
+      }
       fileSubResourceHash = "sha256-" + base16ToBase64(lockfilePackage.sha256);
     } else {
       uri = pkg.channel;
@@ -479,7 +483,7 @@ export class PackageManager {
         !RUNTIME_ENV.IN_NODE ||
         pkg.channel !== this.defaultChannel ||
         !fileName ||
-        fileName.startsWith("/")
+        isAbsolute(fileName)
       ) {
         throw e;
       }

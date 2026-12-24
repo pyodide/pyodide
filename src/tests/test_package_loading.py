@@ -965,6 +965,42 @@ def test_lockfilecontents_package_base_url(
     )
 
 
+@only_node
+@pytest.mark.parametrize("status", [200, 404])
+def test_lockfile_absolute_url_node(
+    selenium_standalone_noload, tmp_path, httpserver, status
+):
+    selenium = selenium_standalone_noload
+    cache = tmp_path / "cache"
+    wheel = get_micropip_wheel()
+    path = f"/wheels/{wheel.name}"
+    httpserver.expect_oneshot_request(path).respond_with_data(
+        wheel.read_bytes() if status == 200 else b"", status=status
+    )
+    lock = json.loads((DIST_PATH / "pyodide-lock.json").read_text())
+    lock["packages"]["micropip"]["file_name"] = httpserver.url_for(path)
+
+    # A failed absolute URL must not be retried against the package mirror.
+    script = f"""
+        const py = await loadPyodide({{
+            lockFileContents: {json.dumps(lock)!r},
+            packageCacheDir: {str(cache)!r},
+            packageBaseUrl: {httpserver.url_for("/mirror/")!r},
+        }});
+        await py.loadPackage("micropip");
+        py.runPython("import micropip");
+    """
+    if status == 200:
+        selenium.run_js(script)
+    else:
+        with pytest.raises(
+            selenium.JavascriptException, match="Failed to load micropip"
+        ):
+            selenium.run_js(script)
+    assert [request.path for request, _ in httpserver.log] == [path]
+    assert not cache.exists()
+
+
 def test_lockfilecontents_absolute_file_name(
     selenium_standalone_noload, tmp_path, httpserver
 ):
