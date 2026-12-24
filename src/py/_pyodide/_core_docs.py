@@ -78,7 +78,7 @@ class _JsProxyMetaClass(type):
         # For the "synthetic" subtypes defined in this file, we define
         # _js_type_flags as a string. We look these up in the _js_flags dict to
         # convert to a number.
-        cls_flags = cls._js_type_flags  # type:ignore[attr-defined]
+        cls_flags = cls._js_type_flags  # pyrefly: ignore[missing-attribute]
         if isinstance(cls_flags, int):
             cls_flags = [cls_flags]
         else:
@@ -1204,7 +1204,7 @@ class JsException(JsProxy, Exception):
 
     @classmethod
     def _new_exc(cls, name: str, message: str = "", stack: str = "") -> "JsException":
-        result = super().__new__(JsException, _instantiate_token)
+        result = super().__new__(JsException, _instantiate_token)  # pyrefly: ignore[bad-argument-type]
         result.name = name
         result.message = message
         result.stack = stack
@@ -1287,7 +1287,7 @@ def create_once_callable(
     Traceback (most recent call last):
     pyodide.ffi.JsException: Error: OnceProxy can only be called once
     """
-    return obj  # type:ignore[return-value]
+    return obj  # pyrefly: ignore[bad-return]
 
 
 @overload
@@ -1337,7 +1337,7 @@ def create_proxy(
 
         With ``roundtrip=False`` this would be an error.
     """
-    return obj  # type:ignore[return-value]
+    return obj  # pyrefly: ignore[bad-return]
 
 
 # from python2js
@@ -1680,7 +1680,7 @@ class JsNull:
 jsnull: JsNull = object.__new__(JsNull)
 from json import encoder
 
-encoder._JSNULL = jsnull  # type:ignore[attr-defined]
+encoder._JSNULL = jsnull  # pyrefly: ignore[missing-attribute]
 
 
 def _int_to_bigint(x):
@@ -1734,7 +1734,7 @@ class JsBigInt(int):
     def __or__(self, other: int) -> int:
         return _int_to_bigint(int.__or__(self, other))
 
-    def __pow__(self, other: int, modulus: int | None = None) -> "JsBigInt":  # type: ignore[override]
+    def __pow__(self, other: int, modulus: int | None = None) -> "JsBigInt":  # pyrefly: ignore[bad-override]
         return _int_to_bigint(int.__pow__(self, other, modulus))
 
     def __pos__(self) -> "JsBigInt":

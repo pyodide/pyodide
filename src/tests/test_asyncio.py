@@ -466,7 +466,7 @@ def test_uncaught_exception(selenium):
         import asyncio
 
         async def f():
-            1 / 0  # noqa: B018
+            1 / 0  # pyrefly: ignore[division-by-zero]  # noqa: B018
 
         asyncio.create_task(f())
         await asyncio.sleep(0)

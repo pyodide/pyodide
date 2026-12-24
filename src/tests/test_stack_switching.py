@@ -69,13 +69,13 @@ def test_syncify_awaitable_type_errors(selenium):
     from pyodide.ffi import run_sync
 
     with pytest.raises(TypeError):
-        run_sync(1)  # type:ignore[arg-type]
+        run_sync(1)  # pyrefly: ignore[bad-argument-type]
     with pytest.raises(TypeError):
-        run_sync(None)  # type:ignore[arg-type]
+        run_sync(None)  # pyrefly: ignore[bad-argument-type]
     with pytest.raises(TypeError):
-        run_sync([1, 2, 3])  # type:ignore[arg-type]
+        run_sync([1, 2, 3])  # pyrefly: ignore[bad-argument-type]
     with pytest.raises(TypeError):
-        run_sync(iter([1, 2, 3]))  # type:ignore[arg-type]
+        run_sync(iter([1, 2, 3]))  # pyrefly: ignore[bad-argument-type]
 
     def f():
         yield 1
@@ -1112,7 +1112,7 @@ def test_asyncio_runner_closes_loop(selenium):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         g = main_loop.run_until_complete(start_agen())
-    assert g in main_loop._asyncgens  # type: ignore[attr-defined]
+    assert g in main_loop._asyncgens  # pyrefly: ignore[missing-attribute]
     assert g not in runner_loop._asyncgens
     main_loop.run_until_complete(g.aclose())
 

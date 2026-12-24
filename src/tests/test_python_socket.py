@@ -1246,7 +1246,7 @@ def tls_server(handler, certfile, keyfile, *, timeout=5.0):
     """Start a TLS server with a self-signed cert. Yields (host, port)."""
     import ssl as host_ssl
 
-    server_ctx = host_ssl.SSLContext(host_ssl.PROTOCOL_TLS_SERVER)  # type: ignore[attr-defined]
+    server_ctx = host_ssl.SSLContext(host_ssl.PROTOCOL_TLS_SERVER)  # pyrefly: ignore[missing-attribute]
     server_ctx.load_cert_chain(certfile, keyfile)
 
     server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -1294,7 +1294,7 @@ def starttls_server(handler, certfile, keyfile, *, greeting=b"GREETING", timeout
     """
     import ssl as host_ssl
 
-    server_ctx = host_ssl.SSLContext(host_ssl.PROTOCOL_TLS_SERVER)  # type: ignore[attr-defined]
+    server_ctx = host_ssl.SSLContext(host_ssl.PROTOCOL_TLS_SERVER)  # pyrefly: ignore[missing-attribute]
     server_ctx.load_cert_chain(certfile, keyfile)
 
     server_socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -1351,8 +1351,8 @@ def test_tls_starttls_send_recv(selenium_nodesock, self_signed_cert):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.connect((host, port))
 
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # type: ignore[attr-defined]
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # type: ignore[attr-defined]
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # pyrefly: ignore[missing-attribute]
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname = False
 
         ss = ctx.wrap_socket(s, server_hostname="localhost")
@@ -1392,8 +1392,8 @@ def test_tls_starttls_after_plaintext_greeting(selenium_nodesock, self_signed_ce
         assert s.recv(1024) == greeting
         s.sendall(b"STARTTLS")
 
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # type: ignore[attr-defined]
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # type: ignore[attr-defined]
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # pyrefly: ignore[missing-attribute]
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname = False
 
         ss = ctx.wrap_socket(s, server_hostname="localhost")
@@ -1430,8 +1430,8 @@ def test_tls_starttls_multiple_roundtrips(selenium_nodesock, self_signed_cert):
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.connect((host, port))
 
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # type: ignore[attr-defined]
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # type: ignore[attr-defined]
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # pyrefly: ignore[missing-attribute]
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname = False
 
         ss = ctx.wrap_socket(s, server_hostname="localhost")

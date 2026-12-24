@@ -109,8 +109,8 @@ def test_code_runner():
     # Ast transform: change "x + 700" to "x * 300 + 700"
     import ast
 
-    l = cr.ast.body[0].value.left  # type: ignore[attr-defined]
-    cr.ast.body[0].value.left = ast.BinOp(  # type: ignore[attr-defined]
+    l = cr.ast.body[0].value.left  # pyrefly: ignore[missing-attribute]
+    cr.ast.body[0].value.left = ast.BinOp(  # pyrefly: ignore[missing-attribute]
         left=l, op=ast.Mult(), right=ast.Constant(value=300)
     )
     assert cr.compile().run({"x": 3}) == 1600
@@ -124,7 +124,9 @@ def test_code_runner():
 
 
 def test_code_runner_mode():
-    from codeop import PyCF_DONT_IMPLY_DEDENT  # type: ignore[attr-defined]
+    from codeop import (
+        PyCF_DONT_IMPLY_DEDENT,  # pyrefly: ignore[missing-module-attribute]
+    )
 
     assert CodeRunner("1+1\n1+1", mode="exec").compile().run() == 2
     with pytest.raises(SyntaxError, match="invalid syntax"):
@@ -1031,7 +1033,7 @@ def test_create_proxy_roundtrip(selenium):
     from pyodide.code import run_js
     from pyodide.ffi import JsDoubleProxy, create_proxy
 
-    f = {}  # type: ignore[var-annotated]
+    f = {}
     o = run_js("({})")
     o.f = create_proxy(f, roundtrip=True)
     assert isinstance(o.f, JsDoubleProxy)
@@ -1050,7 +1052,7 @@ def test_return_destroyed_value(selenium):
     from pyodide.ffi import JsException, create_proxy
 
     f = run_js("(function(x){ return x; })")
-    p = create_proxy([])  # type: ignore[var-annotated]
+    p = create_proxy([])
     p.destroy()
     with pytest.raises(JsException, match="Object has already been destroyed"):
         f(p)
@@ -1639,12 +1641,12 @@ def test_run_js(selenium):
     raises = TestCase().assertRaises
 
     with raises(TypeError, msg="argument should have type 'string' not type 'int'"):
-        run_js(3)  # type: ignore[arg-type]
+        run_js(3)  # pyrefly: ignore[bad-argument-type]
 
     assert run_js("(x)=> x+1")(7) == 8
     assert run_js("[1,2,3]")[2] == 3
     run_js("globalThis.x = 77")
-    from js import x  # type: ignore[attr-defined]
+    from js import x  # pyrefly: ignore[missing-module-attribute]
 
     assert x == 77
 
@@ -2392,7 +2394,7 @@ async def test_bug_4861(selenium):
 
     from pyodide.code import run_js
 
-    class ChainMap(collections.ChainMap, dict):  # type:ignore[misc, type-arg]
+    class ChainMap(collections.ChainMap, dict):  # pyrefly: ignore[implicit-any-type-argument, inconsistent-inheritance]
         pass
 
     def g(x):
