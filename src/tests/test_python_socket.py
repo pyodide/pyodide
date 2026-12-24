@@ -1472,8 +1472,8 @@ def test_tls_wrap_socket_preserves_timeout(selenium_nodesock, self_signed_cert):
 
         s = socket.create_connection((host, port), timeout=5)
 
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # type: ignore[attr-defined]
-        ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # type: ignore[attr-defined]
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # pyrefly: ignore[missing-attribute]
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
         ctx.check_hostname = False
 
         ss = ctx.wrap_socket(s, server_hostname="localhost")
