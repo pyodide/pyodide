@@ -38,27 +38,15 @@ def build_version_pattern(pattern):
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CHANGELOG = ROOT / "docs/project/changelog.md"
 
-Target = namedtuple("target", ("file", "pattern", "prerelease"))
+Target = namedtuple("target", ("file", "pattern"))
 PYTHON_TARGETS = [
     Target(
         file=ROOT / "Makefile.envs",
         pattern=build_version_pattern(r"PYODIDE_VERSION \?= {python_version}"),
-        prerelease=True,
     ),
     Target(
         file=ROOT / "src/py/pyodide/__init__.py",
         pattern=build_version_pattern('__version__ = "{python_version}"'),
-        prerelease=True,
-    ),
-    Target(
-        file=ROOT / "src/py/pyproject.toml",
-        pattern=build_version_pattern('version = "{python_version}"'),
-        prerelease=True,
-    ),
-    Target(
-        ROOT / "docs/project/about.md",
-        build_version_pattern(r"version\s*=\s*{{{python_version}}}"),
-        prerelease=False,
     ),
 ]
 
@@ -66,12 +54,10 @@ JS_TARGETS = [
     Target(
         ROOT / "src/js/package.json",
         build_version_pattern(r'"pyodide",\s*"version": "{js_version}"'),
-        prerelease=True,
     ),
     Target(
         ROOT / "src/js/package-lock.json",
         build_version_pattern(r'"pyodide",\s*"version": "{js_version}"'),
-        prerelease=True,
     ),
 ]
 
@@ -99,15 +85,6 @@ def python_version_to_js_version(version: str) -> Constant:
         return "{major}.{minor}.{patch}-{dev}.{devversion}".format(**matches)
     else:
         return "{major}.{minor}.{patch}".format(**matches)
-
-
-@functools.lru_cache
-def is_core_version(version: str) -> bool:
-    match = re.fullmatch(CORE_VERSION_REGEX, version)
-    if match is None:
-        return False
-
-    return True
 
 
 def is_valid_date(date_string):
@@ -215,12 +192,6 @@ def generate_updated_content(
 
     if current_version == new_version:
         return None
-
-    # Some files only required to be bumped on core version release.
-    if not target.prerelease:
-        if not is_core_version(new_version):
-            print(f"[*] {file}: Skipped (not targeting a core version)")
-            return None
 
     new_content = content
     startpos = 0

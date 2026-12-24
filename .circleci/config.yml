@@ -45,9 +45,9 @@ jobs:
 
       - restore_cache:
           keys:
-            - -core-v20261110-dylink<< parameters.disable_dylink >>-{{ checksum "cpython/Makefile" }}-{{ checksum "Makefile.envs" }}-
-            - -core-v20261110-dylink<< parameters.disable_dylink >>-{{ checksum "cpython/Makefile" }}-
-            - -core-v20261110-dylink<< parameters.disable_dylink >>-
+            - -core-v20261222-dylink<< parameters.disable_dylink >>-{{ checksum "cpython/Makefile" }}-{{ checksum "Makefile.envs" }}-
+            - -core-v20261222-dylink<< parameters.disable_dylink >>-{{ checksum "cpython/Makefile" }}-
+            - -core-v20261222-dylink<< parameters.disable_dylink >>-
 
       - run:
           name: calculate build hash for ccache
@@ -59,34 +59,20 @@ jobs:
           name: build emsdk
           no_output_timeout: 20m
           command: |
-            # This is necessary to use the ccache from emsdk
-            source pyodide_env.sh
-
-            ccache -z
             make -C emsdk
-            ccache -s
-
-            # Set mtime for EM_CONFIG to avoid ccache cache misses
-            touch -m -d '1 Jan 2021 12:00' "$EM_CONFIG"
 
       - run:
           name: build cpython
           no_output_timeout: 20m
           command: |
-            # This is necessary to use the ccache from emsdk
-            source pyodide_env.sh
-
             ccache -z
-            make -C cpython
+            make -C cpython -j${PYODIDE_JOBS}
             ccache -s
 
       - run:
           name: build pyodide core
           no_output_timeout: 20m
           command: |
-            # This is necessary to use the ccache from emsdk
-            source pyodide_env.sh
-
             ccache -z
             PYODIDE_PACKAGES="tag:pytest,tag:pyodide.test" make -j${PYODIDE_JOBS}
             ccache -s
@@ -110,12 +96,13 @@ jobs:
             - /root/.ccache
           # CircleCI caches are immutable, so make the key unique per build and
           # restore the most recent one by prefix.
-          key: -core-v20261110-dylink<< parameters.disable_dylink >>-{{ checksum "cpython/Makefile" }}-{{ checksum "Makefile.envs" }}-{{ epoch }}
+          key: -core-v20261222-dylink<< parameters.disable_dylink >>-{{ checksum "cpython/Makefile" }}-{{ checksum "Makefile.envs" }}-{{ epoch }}
 
       - run:
           name: Clean up workspace
           command: |
             rm -rf cpython/{build,downloads}
+            rm -rf packages/*/build
 
       - persist_to_workspace:
           root: .
@@ -165,17 +152,14 @@ jobs:
 
       - restore_cache:
           keys:
-            - -pkg3-v20220915-{{ checksum "build_hash.txt" }}-<< parameters.packages >>
+            - -pkg3-v20261222-{{ checksum "build_hash.txt" }}-<< parameters.packages >>-
+            - -pkg3-v20261222-
 
       - run:
           name: build packages
           no_output_timeout: 60m
           command: |
-            source pyodide_env.sh
             make pyodide_build
-
-            # Set mtime for EM_CONFIG to avoid ccache cache misses
-            touch -m -d '1 Jan 2021 12:00' "$EM_CONFIG"
 
             rm dist/pyodide-lock.json
             ccache -z
@@ -198,7 +182,7 @@ jobs:
       - run:
           name: Clean up package source files
           command: |
-            cd packages && find **/build ! -name '.packaged' -type f -exec rm -f {} +
+            find packages -path 'packages/*/build/*' ! -name '.packaged' -type f -exec rm -f {} +
 
       - store_artifacts:
           path: /root/repo/pyodide.tar.gz
@@ -212,7 +196,7 @@ jobs:
       - save_cache:
           paths:
             - /root/.ccache
-          key: -pkg3-v20220915-{{ checksum "build_hash.txt" }}-<< parameters.packages >>
+          key: -pkg3-v20261222-{{ checksum "build_hash.txt" }}-<< parameters.packages >>-{{ epoch }}
 
   build-pyodide-debug:
     <<: *defaults
@@ -229,7 +213,6 @@ jobs:
           name: build pyodide debug
           command: |
             rm dist/pyodide.asm.mjs
-            source pyodide_env.sh
             ccache -z
             PYODIDE_DEBUG=1 make dist/pyodide.asm.mjs
             ccache -s
@@ -386,7 +369,7 @@ jobs:
               export CACHE_DIR=".test_cache/<< parameters.cache-dir >>"
             fi
             echo "pytest cache dir: $CACHE_DIR"
-            source pyodide_env.sh
+            EMSDK_QUIET=1 source emsdk/emsdk-*/emsdk_env.sh
             tools/pytest_wrapper.py \
               --junitxml=test-results/junit.xml \
               --verbose \

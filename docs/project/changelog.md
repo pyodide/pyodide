@@ -153,6 +153,16 @@ myst:
   such as instances of a dataclass that defines `__call__`.
   {pr}`6589`
 
+- {{ Fix }} `ssl.SSLContext.wrap_socket()` now keeps the timeout of the socket
+  it wraps. Previously the wrapped socket lost the timeout and reads raised
+  `BlockingIOError`, so HTTPS requests made with a timeout, such as
+  `urllib.request.urlopen(url, timeout=10)`, failed with Node.js sockets.
+  {pr}`6661`
+
+- {{ Fix }} {py:func}`pyodide.code.eval_code_async` no longer disables top-level
+  `await` when `flags` is passed.
+  {pr}`6686`
+
 ### Python / JavaScript type conversions
 
 - {{ Breaking }} Removed the deprecated `JsProxy.as_object_map()`. Use

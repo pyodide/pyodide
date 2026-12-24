@@ -1445,3 +1445,45 @@ def test_tls_starttls_multiple_roundtrips(selenium_nodesock, self_signed_cert):
     with tls_server(handler, *self_signed_cert) as (host, port):
         result = run(selenium_nodesock, host, port)
         assert result == ["echo:msg0", "echo:msg1", "echo:msg2"]
+
+
+@pytest.mark.skip_refcount_check
+def test_tls_wrap_socket_preserves_timeout(selenium_nodesock, self_signed_cert):
+    """wrap_socket() keeps the timeout of the socket that it wraps.
+
+    This is what http.client does for an HTTPS request made with a timeout:
+    the wrapped socket has to wait for the response rather than raise
+    BlockingIOError.
+    """
+    RESPONSE = b"TLS OK"
+
+    def handler(conn, _addr):
+        import time
+
+        conn.recv(1024)
+        # Make sure that the client has to wait for the response.
+        time.sleep(0.5)
+        conn.sendall(RESPONSE)
+
+    @run_in_pyodide
+    def run(selenium, host, port):
+        import socket
+        import ssl
+
+        s = socket.create_connection((host, port), timeout=5)
+
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)  # type: ignore[attr-defined]
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2  # type: ignore[attr-defined]
+        ctx.check_hostname = False
+
+        ss = ctx.wrap_socket(s, server_hostname="localhost")
+        timeout = ss.gettimeout()
+        ss.sendall(b"Hello TLS")
+        response = ss.recv(1024)
+        ss.close()
+        return timeout, response.decode()
+
+    with tls_server(handler, *self_signed_cert) as (host, port):
+        timeout, result = run(selenium_nodesock, host, port)
+        assert timeout == 5
+        assert result == RESPONSE.decode()
