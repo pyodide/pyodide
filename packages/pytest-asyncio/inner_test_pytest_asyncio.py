@@ -1,5 +1,3 @@
-# mypy: disable-error-code="no-untyped-def"
-
 """Taken from test_simple.py in pytest-asyncio"""
 
 import asyncio

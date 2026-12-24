@@ -5,10 +5,10 @@ click<8.2
 cmake<4 # required to build ccache, zstd recipe not compatible with cmake 4.0
 cryptography  # Used for db testing
 hypothesis
-mypy==1.11.0
 # lint
 prek
 pyodide-cli<0.5.0
+pyrefly==1.5.3
 pytest
 pytest-asyncio
 pytest-benchmark
