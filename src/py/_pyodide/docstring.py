@@ -42,8 +42,8 @@ def get_cmeth_docstring(func):
     sig = signature(func)
     # remove param and return annotations and
     for param in sig.parameters.values():
-        param._annotation = _empty  # type: ignore[attr-defined]
-    sig._return_annotation = _empty  # type: ignore[attr-defined]
+        param._annotation = _empty  # pyrefly: ignore[missing-attribute]
+    sig._return_annotation = _empty  # pyrefly: ignore[missing-attribute]
 
     docstring = dedent_docstring(func.__doc__) if func.__doc__ is not None else ""
 

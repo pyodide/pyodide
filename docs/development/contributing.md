@@ -143,7 +143,7 @@ and try to make your tests match. If you are having trouble, we can help you get
 started on our test-writing journey.
 
 All code submissions should pass `make lint`. Python is checked with `ruff` (for
-linting and formatting) and `mypy`. JavaScript and TypeScript are checked with
+linting and formatting) and `pyrefly`. JavaScript and TypeScript are checked with
 `biome`. C is checked with `clang-format`.
 
 ### Contributing to the “core” C Code

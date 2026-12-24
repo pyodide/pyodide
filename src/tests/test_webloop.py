@@ -60,8 +60,8 @@ async def test_call_later_skips_scheduling_for_infinite_delay(selenium):
     from pyodide import webloop
 
     scheduled = []
-    orig_scheduleCallback = webloop.scheduleCallback  # type: ignore[attr-defined]
-    webloop.scheduleCallback = lambda cb, ms: scheduled.append(ms)  # type: ignore[attr-defined]
+    orig_scheduleCallback = webloop.scheduleCallback
+    webloop.scheduleCallback = lambda cb, ms: scheduled.append(ms)
     try:
         loop = asyncio.get_event_loop()
         # math.inf must never be scheduled; a finite overflow still clamps.
@@ -72,7 +72,7 @@ async def test_call_later_skips_scheduling_for_infinite_delay(selenium):
         loop.call_later(1e9, lambda: None)
         assert scheduled == [webloop._MAX_TIMEOUT_MS]
     finally:
-        webloop.scheduleCallback = orig_scheduleCallback  # type: ignore[attr-defined]
+        webloop.scheduleCallback = orig_scheduleCallback
 
 
 @run_in_pyodide
@@ -465,7 +465,7 @@ async def test_pyodide_future2(selenium):
         return await x.json()
 
     def get_name(x: JsProxy) -> str:
-        return x.info.name  # type:ignore[attr-defined]
+        return x.info.name  # pyrefly: ignore[missing-attribute]
 
     url = "https://pypi.org/pypi/pytest/json"
     b = fetch(url).then(get_json)
@@ -488,7 +488,7 @@ async def test_pyodide_task(selenium):
         )
         f: Future[int] = Future()
         t = ensure_future(taskify(f))
-        t.then(
+        t.then(  # pyrefly: ignore[missing-attribute]
             lambda v: d.update(did_onresolve=v), lambda e: d.update(did_onreject=e)
         ).finally_(lambda: d.update(did_onfinally=True))
         return f, d
@@ -524,7 +524,7 @@ async def test_inprogress(selenium):
 
     from pyodide.webloop import WebLoop
 
-    loop: WebLoop = asyncio.get_event_loop()  # type: ignore[assignment]
+    loop: WebLoop = asyncio.get_event_loop()  # pyrefly: ignore[bad-assignment]
     loop._in_progress = 0
 
     ran_no_in_progress_handler = False
@@ -585,7 +585,7 @@ async def test_inprogress(selenium):
         assert loop._in_progress == 0
         assert ran_no_in_progress_handler
         assert ran_keyboard_interrupt_handler
-        assert not system_exit_code  # type: ignore[unreachable]
+        assert not system_exit_code
 
         ran_no_in_progress_handler = False
         ran_keyboard_interrupt_handler = False

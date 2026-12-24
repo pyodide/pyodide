@@ -219,7 +219,7 @@ def patch_inspect():
     import inspect
 
     if not hasattr(inspect, "getargspec"):
-        inspect.getargspec = inspect.getfullargspec  # type: ignore[attr-defined]
+        inspect.getargspec = inspect.getfullargspec  # pyrefly: ignore[missing-attribute]
 
 
 def prevent_parens_after_js_class_xrefs():

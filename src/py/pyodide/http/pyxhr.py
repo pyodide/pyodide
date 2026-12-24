@@ -218,7 +218,7 @@ def _xhr_request(
         headers["Content-Type"] = "application/json"
 
     for key, value in headers.items():
-        req.setRequestHeader(key, str(value))
+        req.setRequestHeader(key, str(value))  # pyrefly: ignore[unnecessary-type-conversion]
 
     try:
         req.send(data)

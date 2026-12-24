@@ -291,7 +291,7 @@ def test_pyproxy_iter_error2(selenium):
         yield 1
         yield 2
         raise Exception("hi")
-        yield 3  # type: ignore[unreachable]
+        yield 3
 
     gen = g()
     run_js(
@@ -506,7 +506,7 @@ def test_pyproxy_get_buffer_type_argument(selenium, array_type):
     elif fmt in {"e", "d", "f"}:
         from math import isclose, isnan
 
-        for x, y in zip(result, list(mv.cast(fmt)), strict=False):
+        for x, y in zip(result, list(mv.cast(fmt)), strict=False):  # pyrefly: ignore[no-matching-overload]
             if x and y and not (isnan(x) or isnan(y)):
                 assert isclose(x, y)
     else:
@@ -698,7 +698,7 @@ def test_pyproxy_mixins31(selenium):
         """
     )(test_class_and_instance)
 
-    assert Test.a == 7  # type: ignore[attr-defined]
+    assert Test.a == 7  # pyrefly: ignore[missing-attribute]
 
     run_js(
         """
@@ -711,7 +711,7 @@ def test_pyproxy_mixins31(selenium):
         """
     )(test_class_and_instance)
 
-    assert Test.a == 9  # type: ignore[attr-defined]
+    assert Test.a == 9
 
     run_js(
         """
@@ -1646,7 +1646,7 @@ def test_gen_return(selenium):
             yield 2
         finally:
             yield 3  # noqa: B901
-            return 5  # noqa: B012, B901
+            return 5  # pyrefly: ignore[invalid-syntax]  # noqa: B012, B901
 
     p = run_js(
         """
@@ -1670,7 +1670,7 @@ def test_gen_return(selenium):
             yield 1
             yield 2
         finally:
-            return 3  # noqa: B901, B012
+            return 3  # pyrefly: ignore[invalid-syntax]  # noqa: B901, B012
 
     p = run_js(
         """
@@ -1713,7 +1713,7 @@ def test_gen_throw(selenium):
             yield 2
         finally:
             yield 3
-            return 5  # noqa: B901, B012
+            return 5  # pyrefly: ignore[invalid-syntax]  # noqa: B901, B012
 
     p = run_js(
         """
@@ -1737,7 +1737,7 @@ def test_gen_throw(selenium):
             yield 1
             yield 2
         finally:
-            return 3  # noqa: B901, B012
+            return 3  # pyrefly: ignore[invalid-syntax]  # noqa: B901, B012
 
     p = run_js(
         """
@@ -1834,7 +1834,7 @@ async def test_async_gen_return(selenium):
             yield 2
         finally:
             yield 3  # noqa: B901
-            return  # noqa: B012, B901
+            return  # pyrefly: ignore[invalid-syntax]  # noqa: B012, B901
 
     p = await run_js(
         """
@@ -1858,7 +1858,7 @@ async def test_async_gen_return(selenium):
             yield 1
             yield 2
         finally:
-            return  # noqa: B901, B012
+            return  # pyrefly: ignore[invalid-syntax]  # noqa: B901, B012
 
     p = await run_js(
         """
@@ -1901,7 +1901,7 @@ async def test_async_gen_throw(selenium):
             yield 2
         finally:
             yield 3
-            return  # noqa: B901, B012
+            return  # pyrefly: ignore[invalid-syntax]  # noqa: B901, B012
 
     p = await run_js(
         """
@@ -1925,7 +1925,7 @@ async def test_async_gen_throw(selenium):
             yield 1
             yield 2
         finally:
-            return  # noqa: B901, B012
+            return  # pyrefly: ignore[invalid-syntax]  # noqa: B901, B012
 
     p = await run_js(
         """
@@ -1978,7 +1978,7 @@ def test_roundtrip_no_destroy(selenium):
 
 @run_in_pyodide
 async def test_multiple_interpreters(selenium):
-    from js import loadPyodide  # type:ignore[attr-defined]
+    from js import loadPyodide  # pyrefly: ignore[missing-module-attribute]
 
     py2 = await loadPyodide()
     d1 = {"a": 2}
@@ -2661,8 +2661,8 @@ def test_stringify_sequence(selenium):
 
     l = [1, 2, 3]
 
-    assert loads(JSON.stringify(l)) == l  # type:ignore[arg-type]
-    assert loads(JSON.stringify(tuple(l))) == l  # type:ignore[arg-type]
+    assert loads(JSON.stringify(l)) == l  # pyrefly: ignore[bad-argument-type]
+    assert loads(JSON.stringify(tuple(l))) == l  # pyrefly: ignore[bad-argument-type]
 
 
 @run_in_pyodide
@@ -2778,7 +2778,7 @@ def test_as_json_adaptor_get(selenium):
 def test_as_json_adaptor_set(selenium):
     from pyodide.code import run_js
 
-    o = {}  # type:ignore[var-annotated]
+    o = {}
 
     run_js(
         """
@@ -2899,11 +2899,11 @@ def test_pyproxy_flags_after_type_modified(selenium):
     assert not has_length(A())
     assert not has_length(B())
 
-    A.__len__ = lambda self: 3  # type: ignore[attr-defined]
+    A.__len__ = lambda self: 3
     assert has_length(A())
     assert has_length(B())
 
-    del A.__len__  # type: ignore[attr-defined]
+    del A.__len__
     assert not has_length(A())
     assert not has_length(B())
 
