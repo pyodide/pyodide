@@ -133,6 +133,10 @@ myst:
 
 ### Python API
 
+- {{ Fix }} {py:func}`pyodide.code.relaxed_call` no longer keeps instances
+  alive through bound methods in its signature cache.
+  {pr}`6694`
+
 - {{ Fix }} Tracebacks for code run with a `filename` now show carets under the
   right characters when the source was indented.
   {pr}`6576`

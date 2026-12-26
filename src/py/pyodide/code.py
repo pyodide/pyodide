@@ -1,7 +1,9 @@
 from collections.abc import Callable
 from functools import lru_cache, wraps
 from inspect import Parameter, Signature, signature
+from types import MethodType
 from typing import Any, ParamSpec, TypeVar
+from weakref import ref
 
 from _pyodide._base import (
     CodeRunner,
@@ -55,29 +57,35 @@ def _relaxed_call_sig(func: Callable[..., Any]) -> Signature | None:
     return new_sig
 
 
-@lru_cache
-def _relaxed_call_sig_cached(func: Callable[..., Any]) -> Signature | None:
-    return _relaxed_call_sig(func)
-
-
 class _IdentityKey:
-    """Cache key that compares the wrapped callable by identity"""
+    """A weak cache key that works even for unhashable callables."""
 
-    __slots__ = ("func",)
+    __slots__ = ("_id", "ref")
 
     def __init__(self, func: Callable[..., Any]):
-        self.func = func
+        self._id = id(func)
+        self.ref = ref(func)
 
     def __hash__(self) -> int:
-        return id(self.func)
+        return self._id
 
     def __eq__(self, other: object) -> bool:
-        return isinstance(other, _IdentityKey) and self.func is other.func
+        # An id can be reused after the original callable dies.
+        if not isinstance(other, _IdentityKey):
+            return NotImplemented
+        func = self.ref()
+        return self is other or (func is not None and func is other.ref())
 
 
 @lru_cache
-def _relaxed_call_sig_cached_by_identity(key: _IdentityKey) -> Signature | None:
-    return _relaxed_call_sig(key.func)
+def _relaxed_call_sig_cached(key: _IdentityKey, bound: bool) -> Signature | None:
+    func = key.ref()
+    assert func is not None  # relaxed_call still holds the callable
+    if bound:
+        # Let inspect.signature apply the usual bound-method rules without
+        # retaining the instance or sharing the unbound function's signature.
+        func = MethodType(func, object())
+    return _relaxed_call_sig(func)
 
 
 def _do_call(
@@ -119,11 +127,15 @@ def relaxed_call(func: Callable[..., RetType], *args: Any, **kwargs: Any) -> Ret
     If extra positional or keyword arguments are provided they will be
     discarded.
     """
+    # Attribute access creates a fresh bound method on each lookup.
+    target = func.__func__ if isinstance(func, MethodType) else func
     try:
-        sig = _relaxed_call_sig_cached(func)
+        key = _IdentityKey(target)
     except TypeError:
-        # Not hashable, so cache on the identity of the callable instead
-        sig = _relaxed_call_sig_cached_by_identity(_IdentityKey(func))
+        # Some callables do not support weak references.
+        sig = _relaxed_call_sig(func)
+    else:
+        sig = _relaxed_call_sig_cached(key, target is not func)
     if sig is None:
         return func(*args, **kwargs)
     return _do_call(func, sig, args, kwargs)
