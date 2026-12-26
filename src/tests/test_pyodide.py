@@ -422,6 +422,28 @@ def test_relaxed_call_unhashable_lifetime():
     assert alive() is None
 
 
+def test_relaxed_call_releases_partial_default():
+    import gc
+    from functools import partial
+    from weakref import ref
+
+    from pyodide.code import relaxed_call
+
+    class Handler:
+        pass
+
+    def fetch(*, handler):
+        return handler
+
+    handler = Handler()
+    alive = ref(handler)
+    callback = partial(fetch, handler=handler)
+    assert relaxed_call(callback) is handler
+    del callback, handler
+    gc.collect()
+    assert alive() is None
+
+
 def test_relaxed_call_without_weakref():
     from pyodide.code import relaxed_call
 

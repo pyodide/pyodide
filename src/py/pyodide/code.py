@@ -1,9 +1,11 @@
+from collections import OrderedDict
 from collections.abc import Callable
-from functools import lru_cache, wraps
+from functools import wraps
 from inspect import Parameter, Signature, signature
+from threading import RLock
 from types import MethodType
 from typing import Any, ParamSpec, TypeVar
-from weakref import ref
+from weakref import ReferenceType, ref
 
 from _pyodide._base import (
     CodeRunner,
@@ -57,35 +59,41 @@ def _relaxed_call_sig(func: Callable[..., Any]) -> Signature | None:
     return new_sig
 
 
-class _IdentityKey:
-    """A weak cache key that works even for unhashable callables."""
-
-    __slots__ = ("_id", "ref")
-
-    def __init__(self, func: Callable[..., Any]):
-        self._id = id(func)
-        self.ref = ref(func)
-
-    def __hash__(self) -> int:
-        return self._id
-
-    def __eq__(self, other: object) -> bool:
-        # An id can be reused after the original callable dies.
-        if not isinstance(other, _IdentityKey):
-            return NotImplemented
-        func = self.ref()
-        return self is other or (func is not None and func is other.ref())
+_signature_cache: OrderedDict[
+    tuple[int, bool], tuple[ReferenceType[Callable[..., Any]], Signature | None]
+] = OrderedDict()
+_signature_cache_lock = RLock()
 
 
-@lru_cache
-def _relaxed_call_sig_cached(key: _IdentityKey, bound: bool) -> Signature | None:
-    func = key.ref()
-    assert func is not None  # relaxed_call still holds the callable
-    if bound:
-        # Let inspect.signature apply the usual bound-method rules without
-        # retaining the instance or sharing the unbound function's signature.
-        func = MethodType(func, object())
-    return _relaxed_call_sig(func)
+def _relaxed_call_sig_cached(func: Callable[..., Any]) -> Signature | None:
+    # Attribute access creates a new bound method on each lookup.
+    target = func.__func__ if isinstance(func, MethodType) else func
+    key = (id(target), target is not func)
+    with _signature_cache_lock:
+        entry = _signature_cache.get(key)
+        if entry is not None and entry[0]() is target:
+            _signature_cache.move_to_end(key)
+            return entry[1]
+
+    # A signature can itself retain objects, e.g. a partial's keyword defaults.
+    def discard(dead: ReferenceType[Callable[..., Any]]) -> None:
+        with _signature_cache_lock:
+            entry = _signature_cache.get(key)
+            if entry is not None and entry[0] is dead:
+                del _signature_cache[key]
+
+    try:
+        weak_target = ref(target, discard)
+    except TypeError:
+        # Some callables do not support weak references.
+        return _relaxed_call_sig(func)
+
+    sig = _relaxed_call_sig(func)
+    with _signature_cache_lock:
+        _signature_cache[key] = (weak_target, sig)
+        if len(_signature_cache) > 128:
+            _signature_cache.popitem(last=False)
+    return sig
 
 
 def _do_call(
@@ -127,15 +135,7 @@ def relaxed_call(func: Callable[..., RetType], *args: Any, **kwargs: Any) -> Ret
     If extra positional or keyword arguments are provided they will be
     discarded.
     """
-    # Attribute access creates a fresh bound method on each lookup.
-    target = func.__func__ if isinstance(func, MethodType) else func
-    try:
-        key = _IdentityKey(target)
-    except TypeError:
-        # Some callables do not support weak references.
-        sig = _relaxed_call_sig(func)
-    else:
-        sig = _relaxed_call_sig_cached(key, target is not func)
+    sig = _relaxed_call_sig_cached(func)
     if sig is None:
         return func(*args, **kwargs)
     return _do_call(func, sig, args, kwargs)
