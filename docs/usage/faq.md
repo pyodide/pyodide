@@ -177,6 +177,7 @@ The most obvious translation of the JavaScript code won't work:
 
 ```py
 import json
+import js
 resp = await js.fetch('/someurl', {
   "method": "POST",
   "body": json.dumps({ "some" : "json" }),
@@ -190,9 +191,10 @@ this correctly in one of two ways:
 
 ```py
 import json
+import js
 from pyodide.ffi import to_js
 from js import Object
-resp = await js.fetch('example.com/some_api',
+resp = await js.fetch('/someurl',
   method= "POST",
   body= json.dumps({ "some" : "json" }),
   credentials= "same-origin",
@@ -204,14 +206,15 @@ or:
 
 ```py
 import json
+import js
 from pyodide.ffi import to_js
 from js import Object
-resp = await js.fetch('example.com/some_api', to_js({
+resp = await js.fetch('/someurl', to_js({
   "method": "POST",
   "body": json.dumps({ "some" : "json" }),
   "credentials": "same-origin",
   "headers": { "Content-Type": "application/json" }
-}, dict_converter=Object.fromEntries)
+}, dict_converter=Object.fromEntries))
 ```
 
 ## How can I control the behavior of stdin / stdout / stderr?
