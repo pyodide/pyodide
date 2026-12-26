@@ -404,13 +404,13 @@ def test_relaxed_call_bound_method():
 
 def test_relaxed_call_unhashable_lifetime():
     import gc
+    from dataclasses import dataclass
     from weakref import ref
 
     from pyodide.code import relaxed_call
 
+    @dataclass
     class Callback:
-        __hash__ = None
-
         def __call__(self, value):
             return value
 
