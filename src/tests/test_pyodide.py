@@ -379,6 +379,83 @@ def test_relaxed_call_unhashable():
         relaxed_call(g)
 
 
+def test_relaxed_call_bound_method():
+    import gc
+    from weakref import ref
+
+    from pyodide.code import relaxed_call
+
+    class Handler:
+        def fetch(self, request, *, flag=False):
+            return self, request, flag
+
+    handler = Handler()
+    alive = ref(handler)
+    assert relaxed_call(handler.fetch, "a", "extra", flag=True) == (handler, "a", True)
+    assert relaxed_call(Handler.fetch, handler, "b", extra=True) == (
+        handler,
+        "b",
+        False,
+    )
+    del handler
+    gc.collect()
+    assert alive() is None
+
+
+def test_relaxed_call_unhashable_lifetime():
+    import gc
+    from dataclasses import dataclass
+    from weakref import ref
+
+    from pyodide.code import relaxed_call
+
+    @dataclass
+    class Callback:
+        def __call__(self, value):
+            return value
+
+    callback = Callback()
+    alive = ref(callback)
+    assert relaxed_call(callback, "value", "extra") == "value"
+    del callback
+    gc.collect()
+    assert alive() is None
+
+
+def test_relaxed_call_releases_partial_default():
+    import gc
+    from functools import partial
+    from weakref import ref
+
+    from pyodide.code import relaxed_call
+
+    class Handler:
+        pass
+
+    def fetch(*, handler):
+        return handler
+
+    handler = Handler()
+    alive = ref(handler)
+    callback = partial(fetch, handler=handler)
+    assert relaxed_call(callback) is handler
+    del callback, handler
+    gc.collect()
+    assert alive() is None
+
+
+def test_relaxed_call_without_weakref():
+    from pyodide.code import relaxed_call
+
+    class Callback:
+        __slots__ = ()
+
+        def __call__(self, value):
+            return value
+
+    assert relaxed_call(Callback(), "value", "extra") == "value"
+
+
 def test_relaxed_wrap():
     from pyodide.code import relaxed_wrap
 
