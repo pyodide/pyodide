@@ -95,6 +95,11 @@ myst:
 
 ### JavaScript API
 
+- {{ Fix }} In Node.js, {js:func}`~pyodide.loadPackage` now fetches absolute
+  wheel URLs in a lock file directly, including those saved by
+  `micropip.freeze()`.
+  {pr}`6691`
+
 - {{ Fix }} {js:func}`~pyodide.loadPackage` now rejects with an
   `AggregateError` if one or more packages fail to load instead of only logging
   the errors. Successfully loaded packages are not rolled back. This also
