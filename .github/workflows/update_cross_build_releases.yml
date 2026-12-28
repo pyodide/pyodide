@@ -23,11 +23,9 @@ jobs:
     name: Update cross-build metadata files
     runs-on: ubuntu-24.04
     permissions:
-      actions: write # for triggering pages.yml after auto-merging
-      checks: write # for reporting the required "Check changelog" check run
-      contents: write # for pushing and merging cross-build metadata updates
-      issues: write # for applying labels and creating an issue on failure
-      pull-requests: write # for creating and merging the PR
+      actions: write # for triggering pages.yml after pushing to main
+      contents: read
+      issues: write # for creating an issue if the update fails
     steps:
       - name: Validate version format
         env:
@@ -64,89 +62,59 @@ jobs:
         run: |
           python update_cross_build_releases.py "$VERSION"
 
-      - name: Create and merge Pull Request
+      - name: Commit and push metadata updates
         env:
+          DEPLOY_KEY: ${{ secrets.CROSS_BUILD_METADATA_DEPLOY_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           VERSION: ${{ env.version }}
         run: |
           if git diff --quiet -- metadata/; then
-            echo "No metadata changes for version ${VERSION}, skipping PR creation."
+            echo "No metadata changes for version ${VERSION}, skipping push."
             exit 0
           fi
 
-          BRANCH="update-cross-build-metadata-${VERSION}"
+          if [ -z "$DEPLOY_KEY" ]; then
+            echo "::error::CROSS_BUILD_METADATA_DEPLOY_KEY secret is not configured."
+            exit 1
+          fi
 
-          gh auth setup-git
+          SSH_DIR=$(mktemp -d "${RUNNER_TEMP}/ssh.XXXXXX")
+          chmod 700 "$SSH_DIR"
+          trap 'rm -rf "$SSH_DIR"' EXIT
+
+          KEY_FILE="${SSH_DIR}/id_ed25519"
+          KNOWN_HOSTS="${SSH_DIR}/known_hosts"
+          printf '%s\n' "$DEPLOY_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          echo "github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl" > "$KNOWN_HOSTS"
+          export GIT_SSH_COMMAND="ssh -i ${KEY_FILE} -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${KNOWN_HOSTS}"
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-          git checkout -B "$BRANCH"
           git add metadata/pyodide-cross-build-environments-v2.json
           git add metadata/pyodide-cross-build-environments-debug-v2.json
           git commit -m "Update cross-build metadata files for version ${VERSION} [skip ci]"
-          HEAD_SHA=$(git rev-parse HEAD)
 
-          git push --force origin "$BRANCH"
-          git checkout --detach "$HEAD_SHA"
-
-          # PRs opened with GITHUB_TOKEN do not trigger `on: pull_request`
-          # workflows (including changelog.yml), while the `main` ruleset
-          # requires the "Check changelog" check run from GitHub Actions.
-          gh api --silent "repos/${REPO}/check-runs" \
-            -f name="Check changelog" \
-            -f head_sha="$HEAD_SHA" \
-            -f status="completed" \
-            -f conclusion="success" \
-            -f "output[title]=skip-changelog" \
-            -f "output[summary]=Automated cross-build metadata update."
-
-          # Only match same-repository PRs (`isCrossRepository == false`) so a
-          # fork PR pre-created with the same branch name can never be merged.
-          PR_NUMBER=$(gh pr list \
-            --head "$BRANCH" \
-            --base main \
-            --state open \
-            --json number,isCrossRepository \
-            --jq '[.[] | select(.isCrossRepository == false)][0].number // empty')
-          if [ -z "$PR_NUMBER" ]; then
-            PR_URL=$(gh pr create \
-              --title "Update cross-build metadata files for version ${VERSION}" \
-              --body "$(printf 'This PR updates the cross-build metadata files for the new version %s.' "${VERSION}")" \
-              --label "skip-changelog" \
-              --base main \
-              --head "$BRANCH")
-            PR_NUMBER="${PR_URL##*/}"
-          else
-            gh pr edit "$PR_NUMBER" --add-label "skip-changelog"
-          fi
-
-          MERGED=false
-          for _ in 1 2 3 4 5 6 7 8 9 10; do
-            if gh pr merge "$PR_NUMBER" \
-              --squash \
-              --delete-branch \
-              --match-head-commit "$HEAD_SHA" \
-              --subject "Update cross-build metadata files for version ${VERSION} (#${PR_NUMBER}) [skip ci]" \
-              --body ""; then
-              MERGED=true
+          REMOTE_URL="git@github.com:${REPO}.git"
+          PUSHED=false
+          for _ in 1 2 3; do
+            if git push "$REMOTE_URL" HEAD:main; then
+              PUSHED=true
               break
             fi
-            if [ "$(gh pr view "$PR_NUMBER" --json state --jq .state)" = "MERGED" ]; then
-              MERGED=true
-              break
-            fi
-            sleep 3
+            git fetch --depth=20 "$REMOTE_URL" main
+            git rebase FETCH_HEAD
           done
 
-          if [ "$MERGED" != "true" ]; then
-            echo "::error::Failed to merge PR #${PR_NUMBER} at commit ${HEAD_SHA}"
+          if [ "$PUSHED" != "true" ]; then
+            echo "::error::Failed to push metadata update for ${VERSION} to main"
             exit 1
           fi
 
-          # Merges performed with GITHUB_TOKEN do not trigger `on: push`
-          # workflows, so dispatch pages.yml explicitly.
+          # `[skip ci]` prevents an unnecessary CircleCI rebuild on main, so
+          # dispatch pages.yml explicitly.
           gh workflow run pages.yml --ref main
 
       - name: Create an issue if the update fails
