@@ -143,6 +143,25 @@ def test_pyproxy_copy(selenium):
     )
 
 
+def test_pyproxy_is(selenium):
+    selenium.run_js(
+        """
+        pyodide.runPython("a = object(); b = object()");
+        let a1 = pyodide.globals.get("a");
+        let a2 = pyodide.globals.get("a");
+        let b = pyodide.globals.get("b");
+        assert(() => a1.is(a2) === true);
+        assert(() => a1.is(b) === false);
+        assert(() => a1.is(null) === false);
+        a2.destroy();
+        assertThrows(() => a2.is(a1), "Error", "Object has already been destroyed");
+        assertThrows(() => a1.is(a2), "Error", "Object has already been destroyed");
+        a1.destroy();
+        b.destroy();
+        """
+    )
+
+
 @run_in_pyodide
 def test_pyproxy_refcount(selenium):
     from pyodide.code import run_js

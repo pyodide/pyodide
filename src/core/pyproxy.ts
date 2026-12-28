@@ -795,6 +795,19 @@ export class PyProxy {
     });
   }
   /**
+   * Check whether this :js:class:`~pyodide.ffi.PyProxy` and ``other`` refer to
+   * the same Python object (equivalent to ``a is b`` in Python).
+   *
+   * Returns ``false`` if ``other`` is not a :js:class:`~pyodide.ffi.PyProxy`.
+   */
+  is(other: unknown): boolean {
+    const ptr = _getPtr(this);
+    if (!isPyProxy(other)) {
+      return false;
+    }
+    return ptr === _getPtr(other);
+  }
+  /**
    * Converts the :js:class:`~pyodide.ffi.PyProxy` into a JavaScript object as best as possible. By
    * default does a deep conversion, if a shallow conversion is desired, you can
    * use ``proxy.toJs({depth : 1})``. See :ref:`Explicit Conversion of PyProxy
