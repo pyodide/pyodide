@@ -73,3 +73,7 @@
   pyglet 3 application on Pyodide with WebGL and Web Audio, so that participants can take
   part in experiments without installing anything
   ([demo](https://juliencegarra.github.io/OpenMATB/app/index.html?demo=1)).
+- [Vint](https://nycolazsec.github.io/vint/) is a network and firewall assistant: subnets, firewall rules,
+  port scans and network diagrams are computed by its Python engines, running on Pyodide in a web worker, so nothing
+  typed leaves the browser. [Source](https://github.com/NycolazSec/vint), and
+  [an example](https://nycolazsec.github.io/vint/#q=With+ufw%2C+allow+SSH+only+from+192.0.2.10).
