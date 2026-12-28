@@ -19,6 +19,10 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed concurrent promise rejections overwriting each other and
+  falsy rejection values being dropped in `run_sync`.
+  {pr}`6683`
+
 - {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
   now returns a `email.message.Message` object instead of a `dict`. {pr}`6303`
 
