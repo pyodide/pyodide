@@ -1,0 +1,121 @@
+name: Build cross-build environment
+
+# Called from main.yml, and from pyodide/pyodide-build-environment-nightly to
+# build the nightly cross-build environments.
+on:
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        description: "The branch, tag, or commit to build"
+        default: "main"
+        required: false
+
+permissions: {}
+
+jobs:
+  build:
+    name: ${{ matrix.build_type }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      CCACHE_DIR: /tmp/ccache
+    strategy:
+      matrix:
+        build_type: [release, debug]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pyodide/pyodide
+          ref: ${{ inputs.ref }}
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Read the Python version from Makefile.envs
+        id: get_python_version
+        run: |
+          PYVERSION=$(git grep 'export PYVERSION ?=' Makefile.envs | cut -d' ' -f4)
+          # setup-python wants 3.15.0-beta.3 where CPython writes 3.15.0b3
+          PYVERSION_SETUP_PYTHON=$(echo "$PYVERSION" | sed -E 's/a([0-9]+)$/-alpha.\1/; s/b([0-9]+)$/-beta.\1/; s/rc([0-9]+)$/-rc.\1/')
+          echo "PYVERSION_SETUP_PYTHON=$PYVERSION_SETUP_PYTHON"  >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ steps.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Install system-level dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+          cmake bzip2 ccache f2c g++ gfortran git make \
+          patch pkg-config swig unzip wget xz-utils \
+          autoconf autotools-dev automake texinfo dejagnu \
+          build-essential libtool libltdl-dev \
+          gnupg2 libdbus-glib-1-2 sudo sqlite3 \
+          ninja-build jq xxd
+
+      - name: Restore ccache outputs
+        id: ccache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: ccache-xbuildenv-${{ matrix.build_type }}-${{ hashFiles('Makefile.envs', 'emsdk/patches/*.patch') }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-xbuildenv-${{ matrix.build_type }}-${{ hashFiles('Makefile.envs', 'emsdk/patches/*.patch') }}-
+
+      - run: echo "PYODIDE_JOBS=$(nproc)" >> "$GITHUB_ENV"
+
+      - name: Build Pyodide with the cross-build packages
+        run: |
+          ccache -z
+          make -C emsdk
+          make -C cpython
+          pip install -e ./pyodide-build
+          PYODIDE_PACKAGES="tag:cross-build" make
+          make dist/python.exe
+          ccache -s
+
+      - name: Build debug version
+        if: matrix.build_type == 'debug'
+        run: |
+          rm dist/pyodide.asm.mjs
+          ccache -z
+          PYODIDE_DEBUG=1 make dist/pyodide.asm.mjs
+          ccache -s
+          pushd dist
+          npx prettier -w pyodide.asm.mjs
+          npx prettier -w pyodide.js
+          popd
+
+      # Pull requests restore the cache of their base branch and do not add to it.
+      - name: Save ccache outputs
+        if: github.event_name != 'pull_request' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+
+      - name: Create cross-build environment
+        env:
+          MATRIX_BUILD_TYPE: ${{ matrix.build_type }}
+        run: |
+          python tools/create_xbuildenv.py .
+          if [[ "$MATRIX_BUILD_TYPE" == "debug" ]]; then
+            tar cjf xbuildenv-debug.tar.bz2 ./xbuildenv/
+          else
+            tar cjf xbuildenv.tar.bz2 ./xbuildenv/
+          fi
+
+      - name: Upload cross-build environment
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cross-build-env${{ matrix.build_type == 'debug' && '-debug' || '' }}
+          path: |
+            xbuildenv*.tar.bz2
+          if-no-files-found: error
+          retention-days: 1
