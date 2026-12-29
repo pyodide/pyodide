@@ -19,6 +19,11 @@ myst:
 
 ### General
 
+- {{ Breaking }} Pyodide now requires a JavaScript runtime that supports
+  WebAssembly GC. The minimum supported version of Safari is now 18.2. The
+  fallbacks for runtimes without WebAssembly GC are removed, including the
+  JavaScript call trampoline in CPython.
+
 - {{ Fix }} Fixed concurrent promise rejections overwriting each other and
   falsy rejection values being dropped in `run_sync`.
   {pr}`6683`

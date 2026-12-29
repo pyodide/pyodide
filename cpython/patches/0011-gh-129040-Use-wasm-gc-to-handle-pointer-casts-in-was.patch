@@ -1,0 +1,838 @@
+From d1af2c26fc100e19f06d816f21643a7ff8ea42e6 Mon Sep 17 00:00:00 2001
+From: Hood Chatham <roberthoodchatham@gmail.com>
+Date: Fri, 9 Oct 2026 22:25:44 +0000
+Subject: [PATCH 11/11] gh-129040: Use wasm-gc to handle pointer casts in wasi
+ (GH-158617)
+
+Replace the Emscripten call trampoline with one that is compiled into
+the main module with -mgc. The fallback for JavaScript runtimes with no
+wasm-gc support is removed, along with the separately compiled
+trampoline module.
+
+Backport of https://github.com/python/cpython/pull/158617 to Python
+3.14.2. The WASI build changes, the Windows project files, the
+c-analyzer ignore list, and the NEWS entry are left out.
+---
+ .../internal/pycore_emscripten_trampoline.h   |  70 --------
+ Include/internal/pycore_object.h              |  23 +--
+ Include/internal/pycore_wasm_trampoline.h     |  74 ++++++++
+ Lib/test/test_capi/test_fpcast.py             |  77 ++++++++
+ Makefile.pre.in                               |   8 +-
+ Modules/Setup.stdlib.in                       |   2 +-
+ Modules/_testcapi/fpcast.c                    | 164 ++++++++++++++++++
+ Modules/_testcapi/parts.h                     |   1 +
+ Modules/_testcapimodule.c                     |   3 +
+ Objects/descrobject.c                         |   2 +-
+ Python/emscripten_trampoline.c                |  59 -------
+ Python/emscripten_trampoline_inner.c          |  38 ----
+ Python/wasm_trampoline.c                      |  48 +++++
+ Tools/c-analyzer/cpython/_parser.py           |   1 -
+ .../wasm/emscripten/prepare_external_wasm.py  |  53 ------
+ configure                                     |   5 +-
+ configure.ac                                  |   5 +-
+ 17 files changed, 377 insertions(+), 256 deletions(-)
+ delete mode 100644 Include/internal/pycore_emscripten_trampoline.h
+ create mode 100644 Include/internal/pycore_wasm_trampoline.h
+ create mode 100644 Lib/test/test_capi/test_fpcast.py
+ create mode 100644 Modules/_testcapi/fpcast.c
+ delete mode 100644 Python/emscripten_trampoline.c
+ delete mode 100644 Python/emscripten_trampoline_inner.c
+ create mode 100644 Python/wasm_trampoline.c
+ delete mode 100644 Tools/wasm/emscripten/prepare_external_wasm.py
+
+diff --git a/Include/internal/pycore_emscripten_trampoline.h b/Include/internal/pycore_emscripten_trampoline.h
+deleted file mode 100644
+index 16916f1..0000000
+--- a/Include/internal/pycore_emscripten_trampoline.h
++++ /dev/null
+@@ -1,70 +0,0 @@
+-#ifndef Py_EMSCRIPTEN_TRAMPOLINE_H
+-#define Py_EMSCRIPTEN_TRAMPOLINE_H
+-
+-#include "pycore_typedefs.h"      // _PyRuntimeState
+-
+-/**
+- * C function call trampolines to mitigate bad function pointer casts.
+- *
+- * Section 6.3.2.3, paragraph 8 reads:
+- *
+- *      A pointer to a function of one type may be converted to a pointer to a
+- *      function of another type and back again; the result shall compare equal to
+- *      the original pointer. If a converted pointer is used to call a function
+- *      whose type is not compatible with the pointed-to type, the behavior is
+- *      undefined.
+- *
+- * Typical native ABIs ignore additional arguments or fill in missing values
+- * with 0/NULL in function pointer cast. Compilers do not show warnings when a
+- * function pointer is explicitly casted to an incompatible type.
+- *
+- * Bad fpcasts are an issue in WebAssembly. WASM's indirect_call has strict
+- * function signature checks. Argument count, types, and return type must match.
+- *
+- * Third party code unintentionally rely on problematic fpcasts. The call
+- * trampoline mitigates common occurrences of bad fpcasts on Emscripten.
+- */
+-
+-#if defined(__EMSCRIPTEN__) && defined(PY_CALL_TRAMPOLINE)
+-
+-void
+-_Py_EmscriptenTrampoline_Init(_PyRuntimeState *runtime);
+-
+-PyObject*
+-_PyEM_TrampolineCall(PyCFunctionWithKeywords func,
+-                     PyObject* self,
+-                     PyObject* args,
+-                     PyObject* kw);
+-
+-#define _PyCFunction_TrampolineCall(meth, self, args) \
+-    _PyEM_TrampolineCall(*_PyCFunctionWithKeywords_CAST(meth), (self), (args), NULL)
+-
+-#define _PyCFunctionWithKeywords_TrampolineCall(meth, self, args, kw) \
+-    _PyEM_TrampolineCall((meth), (self), (args), (kw))
+-
+-#define descr_set_trampoline_call(set, obj, value, closure)                 \
+-    ((int)_PyEM_TrampolineCall(_PyCFunctionWithKeywords_CAST(set), (obj),   \
+-                               (value), (PyObject*)(closure)))
+-
+-#define descr_get_trampoline_call(get, obj, closure)                \
+-    _PyEM_TrampolineCall(_PyCFunctionWithKeywords_CAST(get), (obj), \
+-                         (PyObject*)(closure), NULL)
+-
+-
+-#else // defined(__EMSCRIPTEN__) && defined(PY_CALL_TRAMPOLINE)
+-
+-#define _PyCFunction_TrampolineCall(meth, self, args) \
+-    (meth)((self), (args))
+-
+-#define _PyCFunctionWithKeywords_TrampolineCall(meth, self, args, kw) \
+-    (meth)((self), (args), (kw))
+-
+-#define descr_set_trampoline_call(set, obj, value, closure) \
+-    (set)((obj), (value), (closure))
+-
+-#define descr_get_trampoline_call(get, obj, closure) \
+-    (get)((obj), (closure))
+-
+-#endif // defined(__EMSCRIPTEN__) && defined(PY_CALL_TRAMPOLINE)
+-
+-#endif // ndef Py_EMSCRIPTEN_SIGNAL_H
+diff --git a/Include/internal/pycore_object.h b/Include/internal/pycore_object.h
+index 12c5614..fb45a9d 100644
+--- a/Include/internal/pycore_object.h
++++ b/Include/internal/pycore_object.h
+@@ -8,7 +8,7 @@ extern "C" {
+ #  error "this header requires Py_BUILD_CORE define"
+ #endif
+ 
+-#include "pycore_emscripten_trampoline.h" // _PyCFunction_TrampolineCall()
++#include "pycore_wasm_trampoline.h" // _PyCFunction_TrampolineCall()
+ #include "pycore_gc.h"            // _PyObject_GC_TRACK()
+ #include "pycore_pyatomic_ft_wrappers.h" // FT_ATOMIC_LOAD_PTR_ACQUIRE()
+ #include "pycore_pystate.h"       // _PyInterpreterState_GET()
+@@ -969,27 +969,6 @@ extern PyObject* _PyObject_NextNotImplemented(PyObject *);
+ // Export for '_datetime' shared extension
+ PyAPI_FUNC(PyObject*) _PyObject_GetState(PyObject *);
+ 
+-/* C function call trampolines to mitigate bad function pointer casts.
+- *
+- * Typical native ABIs ignore additional arguments or fill in missing
+- * values with 0/NULL in function pointer cast. Compilers do not show
+- * warnings when a function pointer is explicitly casted to an
+- * incompatible type.
+- *
+- * Bad fpcasts are an issue in WebAssembly. WASM's indirect_call has strict
+- * function signature checks. Argument count, types, and return type must
+- * match.
+- *
+- * Third party code unintentionally rely on problematic fpcasts. The call
+- * trampoline mitigates common occurrences of bad fpcasts on Emscripten.
+- */
+-#if !(defined(__EMSCRIPTEN__) && defined(PY_CALL_TRAMPOLINE))
+-#define _PyCFunction_TrampolineCall(meth, self, args) \
+-    (meth)((self), (args))
+-#define _PyCFunctionWithKeywords_TrampolineCall(meth, self, args, kw) \
+-    (meth)((self), (args), (kw))
+-#endif // __EMSCRIPTEN__ && PY_CALL_TRAMPOLINE
+-
+ // Export these 2 symbols for '_pickle' shared extension
+ PyAPI_DATA(PyTypeObject) _PyNone_Type;
+ PyAPI_DATA(PyTypeObject) _PyNotImplemented_Type;
+diff --git a/Include/internal/pycore_wasm_trampoline.h b/Include/internal/pycore_wasm_trampoline.h
+new file mode 100644
+index 0000000..1199bab
+--- /dev/null
++++ b/Include/internal/pycore_wasm_trampoline.h
+@@ -0,0 +1,74 @@
++#ifndef Py_WASM_TRAMPOLINE_H
++#define Py_WASM_TRAMPOLINE_H
++
++#include "Python.h"
++
++/**
++ * C function call trampolines to mitigate bad function pointer casts.
++ *
++ * Section 6.3.2.3, paragraph 8 reads:
++ *
++ *      A pointer to a function of one type may be converted to a pointer to a
++ *      function of another type and back again; the result shall compare equal to
++ *      the original pointer. If a converted pointer is used to call a function
++ *      whose type is not compatible with the pointed-to type, the behavior is
++ *      undefined.
++ *
++ * Typical native ABIs ignore additional arguments or fill in missing values
++ * with 0/NULL in function pointer cast. Compilers do not show warnings when a
++ * function pointer is explicitly casted to an incompatible type.
++ *
++ * Bad fpcasts are an issue in WebAssembly. Wasm's indirect_call has strict
++ * function signature checks. Argument count, types, and return type must match.
++ *
++ * Third party code unintentionally rely on problematic fpcasts. The call
++ * trampoline mitigates common occurrences of bad fpcasts on Wasm targets.
++ */
++
++#if defined(__wasm__) && defined(PY_CALL_TRAMPOLINE)
++
++PyObject*
++_PyWasm_TrampolineCall(PyCFunctionWithKeywords func,
++                       PyObject* self,
++                       PyObject* args,
++                       PyObject* kw);
++
++int
++_PyWasm_TrampolineCallSetter(setter func,
++                             PyObject* self,
++                             PyObject* val,
++                             void* closure);
++
++#define _PyCFunction_TrampolineCall(meth, self, args) \
++    _PyWasm_TrampolineCall(*_PyCFunctionWithKeywords_CAST(meth), (self), (args), NULL)
++
++#define _PyCFunctionWithKeywords_TrampolineCall(meth, self, args, kw) \
++    _PyWasm_TrampolineCall((meth), (self), (args), (kw))
++
++#define descr_set_trampoline_call(set, obj, value, closure)                 \
++    _PyWasm_TrampolineCallSetter((set), (obj), (value), (closure))
++
++#define descr_get_trampoline_call(get, obj, closure)                \
++    _PyWasm_TrampolineCall(_PyCFunctionWithKeywords_CAST(get), (obj), \
++                           (PyObject*)(closure), NULL)
++
++
++#else // defined(__wasm__) && defined(PY_CALL_TRAMPOLINE)
++
++// Disable trampolines by directly calling the method.
++
++#define _PyCFunction_TrampolineCall(meth, self, args) \
++    (meth)((self), (args))
++
++#define _PyCFunctionWithKeywords_TrampolineCall(meth, self, args, kw) \
++    (meth)((self), (args), (kw))
++
++#define descr_set_trampoline_call(set, obj, value, closure) \
++    (set)((obj), (value), (closure))
++
++#define descr_get_trampoline_call(get, obj, closure) \
++    (get)((obj), (closure))
++
++#endif // defined(__wasm__) && defined(PY_CALL_TRAMPOLINE)
++
++#endif // ndef Py_WASM_TRAMPOLINE_H
+diff --git a/Lib/test/test_capi/test_fpcast.py b/Lib/test/test_capi/test_fpcast.py
+new file mode 100644
+index 0000000..ae19ac1
+--- /dev/null
++++ b/Lib/test/test_capi/test_fpcast.py
+@@ -0,0 +1,77 @@
++"""Tests for calling C functions through mis-cast function pointers.
++
++Extension modules frequently cast C functions with the wrong number of
++arguments to PyCFunction, getter, setter or ternaryfunc. Native ABIs tolerate
++this; on WebAssembly, call_indirect checks the signature, so CPython routes
++these calls through a trampoline (Python/wasm_trampoline.c) that detects the
++real signature. Calling each variant must work everywhere.
++"""
++import unittest
++from test.support import check_sanitizer, import_helper, is_wasm32
++
++_testcapi = import_helper.import_module('_testcapi')
++
++
++# Native ABIs tolerate these calls but they are implementation-defined behavior.
++# -fsanitize=undefined correctly trips on them.
++@unittest.skipIf(check_sanitizer(ub=True),
++                 "calls through mis-cast function pointers are UB natively")
++class FpcastTest(unittest.TestCase):
++    def check_calls(self, obj, prefix):
++        for arity in range(4):
++            with self.subTest(kind="noargs", arity=arity):
++                self.assertIsNone(getattr(obj, f"{prefix}noargs{arity}")())
++            with self.subTest(kind="o", arity=arity):
++                self.assertIsNone(getattr(obj, f"{prefix}o{arity}")(1))
++            with self.subTest(kind="varargs", arity=arity):
++                self.assertIsNone(getattr(obj, f"{prefix}varargs{arity}")())
++                self.assertIsNone(getattr(obj, f"{prefix}varargs{arity}")(1, 2))
++            with self.subTest(kind="kwargs", arity=arity):
++                self.assertIsNone(getattr(obj, f"{prefix}kwargs{arity}")())
++                self.assertIsNone(getattr(obj, f"{prefix}kwargs{arity}")(1, x=2))
++
++    def test_module_functions(self):
++        self.check_calls(_testcapi, "fpcast_")
++
++    def test_methods(self):
++        self.check_calls(_testcapi.FpcastTestType(), "")
++
++    def test_tp_call(self):
++        for arity in range(4):
++            with self.subTest(arity=arity):
++                cls = getattr(_testcapi, f"FpcastCallable{arity}")
++                self.assertIsNone(cls()())
++                self.assertIsNone(cls()(1, x=2))
++
++    def test_getset(self):
++        t = _testcapi.FpcastTestType()
++        self.assertIsNone(t.getset0)
++        self.assertIsNone(t.getset1)
++        self.assertIsNone(t.getset2)
++        t.getset1 = 5
++        sentinel = object()
++        t.getset2 = sentinel
++        self.assertIs(_testcapi.fpcast_last_set_value(), sentinel)
++        with self.assertRaises(AttributeError):
++            t.getset0 = 1
++
++    @unittest.skipUnless(is_wasm32, "requires the wasm call trampoline")
++    def test_unsupported_signature(self):
++        # A function with four pointer arguments matches none of the
++        # signatures the trampoline knows about: it must raise SystemError
++        # rather than trap.
++        t = _testcapi.FpcastTestType()
++        with self.assertRaises(SystemError):
++            _testcapi.fpcast_noargs4()
++        with self.assertRaises(SystemError):
++            t.noargs4()
++        with self.assertRaises(SystemError):
++            _testcapi.FpcastCallable4()()
++        with self.assertRaises(SystemError):
++            t.getset4
++        with self.assertRaises(SystemError):
++            t.getset4 = 1
++
++
++if __name__ == "__main__":
++    unittest.main()
+diff --git a/Makefile.pre.in b/Makefile.pre.in
+index 08ad5f4..cae0614 100644
+--- a/Makefile.pre.in
++++ b/Makefile.pre.in
+@@ -1437,6 +1437,7 @@ PYTHON_HEADERS= \
+ 		$(srcdir)/Include/internal/pycore_uniqueid.h \
+ 		$(srcdir)/Include/internal/pycore_uop_ids.h \
+ 		$(srcdir)/Include/internal/pycore_uop_metadata.h \
++		$(srcdir)/Include/internal/pycore_wasm_trampoline.h \
+ 		$(srcdir)/Include/internal/pycore_warnings.h \
+ 		$(srcdir)/Include/internal/pycore_weakref.h \
+ 		$(DTRACE_HEADERS) \
+@@ -3108,13 +3109,6 @@ config.status:	$(srcdir)/configure
+ Python/asm_trampoline.o: $(srcdir)/Python/asm_trampoline.S
+ 	$(CC) -c $(PY_CORE_CFLAGS) -o $@ $<
+ 
+-Python/emscripten_trampoline_inner.wasm: $(srcdir)/Python/emscripten_trampoline_inner.c
+-	# emcc has a path that ends with emsdk/upstream/emscripten/emcc, we're looking for emsdk/upstream/bin/clang.
+-	$$(dirname $$(dirname $(CC)))/bin/clang -o $@ $< -mgc -O2 -Wl,--no-entry -Wl,--import-table -Wl,--import-memory -target wasm32-unknown-unknown -nostdlib
+-
+-Python/emscripten_trampoline_wasm.c: Python/emscripten_trampoline_inner.wasm
+-	$(PYTHON_FOR_REGEN) $(srcdir)/Tools/wasm/emscripten/prepare_external_wasm.py $< $@ getWasmTrampolineModule
+-
+ JIT_DEPS = \
+ 		$(srcdir)/Tools/jit/*.c \
+ 		$(srcdir)/Tools/jit/*.py \
+diff --git a/Modules/Setup.stdlib.in b/Modules/Setup.stdlib.in
+index 905ea4a..4384ac2 100644
+--- a/Modules/Setup.stdlib.in
++++ b/Modules/Setup.stdlib.in
+@@ -175,7 +175,7 @@
+ @MODULE__XXTESTFUZZ_TRUE@_xxtestfuzz _xxtestfuzz/_xxtestfuzz.c _xxtestfuzz/fuzzer.c
+ @MODULE__TESTBUFFER_TRUE@_testbuffer _testbuffer.c
+ @MODULE__TESTINTERNALCAPI_TRUE@_testinternalcapi _testinternalcapi.c _testinternalcapi/test_lock.c _testinternalcapi/pytime.c _testinternalcapi/set.c _testinternalcapi/test_critical_sections.c _testinternalcapi/complex.c
+-@MODULE__TESTCAPI_TRUE@_testcapi _testcapimodule.c _testcapi/vectorcall.c _testcapi/heaptype.c _testcapi/abstract.c _testcapi/unicode.c _testcapi/dict.c _testcapi/set.c _testcapi/list.c _testcapi/tuple.c _testcapi/getargs.c _testcapi/datetime.c _testcapi/docstring.c _testcapi/mem.c _testcapi/watchers.c _testcapi/long.c _testcapi/float.c _testcapi/complex.c _testcapi/numbers.c _testcapi/structmember.c _testcapi/exceptions.c _testcapi/code.c _testcapi/buffer.c _testcapi/pyatomic.c _testcapi/run.c _testcapi/file.c _testcapi/codec.c _testcapi/immortal.c _testcapi/gc.c _testcapi/hash.c _testcapi/time.c _testcapi/bytes.c _testcapi/object.c _testcapi/monitoring.c _testcapi/config.c _testcapi/import.c _testcapi/frame.c _testcapi/type.c _testcapi/function.c
++@MODULE__TESTCAPI_TRUE@_testcapi _testcapimodule.c _testcapi/vectorcall.c _testcapi/heaptype.c _testcapi/abstract.c _testcapi/unicode.c _testcapi/dict.c _testcapi/set.c _testcapi/list.c _testcapi/tuple.c _testcapi/getargs.c _testcapi/datetime.c _testcapi/docstring.c _testcapi/mem.c _testcapi/watchers.c _testcapi/long.c _testcapi/float.c _testcapi/complex.c _testcapi/numbers.c _testcapi/structmember.c _testcapi/exceptions.c _testcapi/code.c _testcapi/buffer.c _testcapi/pyatomic.c _testcapi/run.c _testcapi/file.c _testcapi/codec.c _testcapi/immortal.c _testcapi/gc.c _testcapi/hash.c _testcapi/time.c _testcapi/bytes.c _testcapi/object.c _testcapi/monitoring.c _testcapi/config.c _testcapi/import.c _testcapi/frame.c _testcapi/type.c _testcapi/function.c _testcapi/fpcast.c
+ @MODULE__TESTLIMITEDCAPI_TRUE@_testlimitedcapi _testlimitedcapi.c _testlimitedcapi/abstract.c _testlimitedcapi/bytearray.c _testlimitedcapi/bytes.c _testlimitedcapi/codec.c _testlimitedcapi/complex.c _testlimitedcapi/dict.c _testlimitedcapi/eval.c _testlimitedcapi/float.c _testlimitedcapi/heaptype_relative.c _testlimitedcapi/import.c _testlimitedcapi/list.c _testlimitedcapi/long.c _testlimitedcapi/object.c _testlimitedcapi/pyos.c _testlimitedcapi/set.c _testlimitedcapi/sys.c _testlimitedcapi/tuple.c _testlimitedcapi/unicode.c _testlimitedcapi/vectorcall_limited.c _testlimitedcapi/version.c _testlimitedcapi/file.c
+ @MODULE__TESTCLINIC_TRUE@_testclinic _testclinic.c
+ @MODULE__TESTCLINIC_LIMITED_TRUE@_testclinic_limited _testclinic_limited.c
+diff --git a/Modules/_testcapi/fpcast.c b/Modules/_testcapi/fpcast.c
+new file mode 100644
+index 0000000..ed6e2d3
+--- /dev/null
++++ b/Modules/_testcapi/fpcast.c
+@@ -0,0 +1,164 @@
++/*
++ * Tests for Python/wasm_trampoline.c
++ *
++ * Third party extensions frequently cast functions with the "wrong" number of
++ * arguments to PyCFunction, getter, setter or ternaryfunc. On native targets
++ * this works by accident. On WebAssembly, call_indirect checks the signature
++ * and traps, so CPython routes these calls through a trampoline that detects
++ * the real signature.
++ */
++
++#include "parts.h"
++
++static PyObject *
++zero(void)
++{
++    Py_RETURN_NONE;
++}
++
++static PyObject *
++one(PyObject *self)
++{
++    Py_RETURN_NONE;
++}
++
++static PyObject *
++two(PyObject *self, PyObject *args)
++{
++    Py_RETURN_NONE;
++}
++
++static PyObject *
++three(PyObject *self, PyObject *args, PyObject *kwargs)
++{
++    Py_RETURN_NONE;
++}
++
++// Using this as a handler should raise a SystemError.
++static PyObject *
++four(PyObject *self, PyObject *a, PyObject *b, PyObject *c)
++{
++    Py_RETURN_NONE;
++}
++
++static int
++set_two(PyObject *self, PyObject *value)
++{
++    return 0;
++}
++
++static PyObject *last_set_value = NULL;
++
++static int
++set_three(PyObject *self, PyObject *value, void *closure)
++{
++    Py_XSETREF(last_set_value, Py_XNewRef(value));
++    return 0;
++}
++
++static PyObject *
++get_last_set_value(PyObject *self, PyObject *Py_UNUSED(args))
++{
++    if (last_set_value == NULL) {
++        Py_RETURN_NONE;
++    }
++    return Py_NewRef(last_set_value);
++}
++
++#define FPCAST_METHODS(prefix)                                              \
++    {prefix "noargs0", _PyCFunction_CAST(zero), METH_NOARGS},               \
++    {prefix "noargs1", _PyCFunction_CAST(one), METH_NOARGS},                \
++    {prefix "noargs2", _PyCFunction_CAST(two), METH_NOARGS},                \
++    {prefix "noargs3", _PyCFunction_CAST(three), METH_NOARGS},              \
++    {prefix "noargs4", _PyCFunction_CAST(four), METH_NOARGS},               \
++                                                                            \
++    {prefix "o0", _PyCFunction_CAST(zero), METH_O},                         \
++    {prefix "o1", _PyCFunction_CAST(one), METH_O},                          \
++    {prefix "o2", _PyCFunction_CAST(two), METH_O},                          \
++    {prefix "o3", _PyCFunction_CAST(three), METH_O},                        \
++                                                                            \
++    {prefix "varargs0", _PyCFunction_CAST(zero), METH_VARARGS},             \
++    {prefix "varargs1", _PyCFunction_CAST(one), METH_VARARGS},              \
++    {prefix "varargs2", _PyCFunction_CAST(two), METH_VARARGS},              \
++    {prefix "varargs3", _PyCFunction_CAST(three), METH_VARARGS},            \
++                                                                            \
++    {prefix "kwargs0", _PyCFunction_CAST(zero),                             \
++     METH_VARARGS | METH_KEYWORDS},                                         \
++    {prefix "kwargs1", _PyCFunction_CAST(one),                              \
++     METH_VARARGS | METH_KEYWORDS},                                         \
++    {prefix "kwargs2", _PyCFunction_CAST(two),                              \
++     METH_VARARGS | METH_KEYWORDS},                                         \
++    {prefix "kwargs3", _PyCFunction_CAST(three),                            \
++     METH_VARARGS | METH_KEYWORDS}
++
++static PyMethodDef test_methods[] = {
++    FPCAST_METHODS("fpcast_"),
++    {"fpcast_last_set_value", get_last_set_value, METH_NOARGS},
++    {NULL},
++};
++
++static PyMethodDef type_methods[] = {
++    FPCAST_METHODS(""),
++    {NULL},
++};
++
++static PyGetSetDef type_getset[] = {
++    {"getset0", .get = _Py_FUNC_CAST(getter, zero)},
++    {"getset1", .get = _Py_FUNC_CAST(getter, one),
++                .set = _Py_FUNC_CAST(setter, set_two)},
++    {"getset2", .get = _Py_FUNC_CAST(getter, two),
++                .set = _Py_FUNC_CAST(setter, set_three)},
++    {"getset4", .get = _Py_FUNC_CAST(getter, four),
++                .set = _Py_FUNC_CAST(setter, four)},
++    {NULL},
++};
++
++static PyTypeObject FpcastTestType = {
++    PyVarObject_HEAD_INIT(NULL, 0)
++    .tp_name = "_testcapi.FpcastTestType",
++    .tp_basicsize = sizeof(PyObject),
++    .tp_flags = Py_TPFLAGS_DEFAULT,
++    .tp_methods = type_methods,
++    .tp_getset = type_getset,
++    .tp_new = PyType_GenericNew,
++};
++
++#define CALLABLE_TYPE(N, FUNC)                                  \
++    static PyTypeObject FpcastCallable##N = {                   \
++        PyVarObject_HEAD_INIT(NULL, 0)                          \
++        .tp_name = "_testcapi.FpcastCallable" #N,               \
++        .tp_basicsize = sizeof(PyObject),                       \
++        .tp_flags = Py_TPFLAGS_DEFAULT,                         \
++        .tp_call = _Py_FUNC_CAST(ternaryfunc, FUNC),            \
++        .tp_new = PyType_GenericNew,                            \
++    };
++
++CALLABLE_TYPE(0, zero)
++CALLABLE_TYPE(1, one)
++CALLABLE_TYPE(2, two)
++CALLABLE_TYPE(3, three)
++CALLABLE_TYPE(4, four)
++
++#undef CALLABLE_TYPE
++
++int
++_PyTestCapi_Init_Fpcast(PyObject *mod)
++{
++    if (PyModule_AddFunctions(mod, test_methods) < 0) {
++        return -1;
++    }
++    PyTypeObject *types[] = {
++        &FpcastTestType,
++        &FpcastCallable0,
++        &FpcastCallable1,
++        &FpcastCallable2,
++        &FpcastCallable3,
++        &FpcastCallable4,
++    };
++    for (size_t i = 0; i < Py_ARRAY_LENGTH(types); i++) {
++        if (PyModule_AddType(mod, types[i]) < 0) {
++            return -1;
++        }
++    }
++    return 0;
++}
+diff --git a/Modules/_testcapi/parts.h b/Modules/_testcapi/parts.h
+index af64001..8b79ac5 100644
+--- a/Modules/_testcapi/parts.h
++++ b/Modules/_testcapi/parts.h
+@@ -65,5 +65,6 @@ int _PyTestCapi_Init_Import(PyObject *mod);
+ int _PyTestCapi_Init_Frame(PyObject *mod);
+ int _PyTestCapi_Init_Type(PyObject *mod);
+ int _PyTestCapi_Init_Function(PyObject *mod);
++int _PyTestCapi_Init_Fpcast(PyObject *mod);
+ 
+ #endif // Py_TESTCAPI_PARTS_H
+diff --git a/Modules/_testcapimodule.c b/Modules/_testcapimodule.c
+index 228fe4e..9189421 100644
+--- a/Modules/_testcapimodule.c
++++ b/Modules/_testcapimodule.c
+@@ -3491,6 +3491,9 @@ PyInit__testcapi(void)
+     if (_PyTestCapi_Init_Function(m) < 0) {
+         return NULL;
+     }
++    if (_PyTestCapi_Init_Fpcast(m) < 0) {
++        return NULL;
++    }
+ 
+     PyState_AddModule(m, &_testcapimodule);
+     return m;
+diff --git a/Objects/descrobject.c b/Objects/descrobject.c
+index 10c465b..7033688 100644
+--- a/Objects/descrobject.c
++++ b/Objects/descrobject.c
+@@ -4,7 +4,7 @@
+ #include "pycore_abstract.h"      // _PyObject_RealIsSubclass()
+ #include "pycore_call.h"          // _PyStack_AsDict()
+ #include "pycore_ceval.h"         // _Py_EnterRecursiveCallTstate()
+-#include "pycore_emscripten_trampoline.h" // descr_set_trampoline_call(), descr_get_trampoline_call()
++#include "pycore_wasm_trampoline.h" // descr_set_trampoline_call(), descr_get_trampoline_call()
+ #include "pycore_descrobject.h"   // _PyMethodWrapper_Type
+ #include "pycore_modsupport.h"    // _PyArg_UnpackStack()
+ #include "pycore_object.h"        // _PyObject_GC_UNTRACK()
+diff --git a/Python/emscripten_trampoline.c b/Python/emscripten_trampoline.c
+deleted file mode 100644
+index d611465..0000000
+--- a/Python/emscripten_trampoline.c
++++ /dev/null
+@@ -1,59 +0,0 @@
+-#if defined(PY_CALL_TRAMPOLINE)
+-
+-#include <emscripten.h>             // EM_JS, EM_JS_DEPS
+-#include <Python.h>
+-
+-EM_JS(
+-PyObject*,
+-_PyEM_TrampolineCall_inner, (int* success,
+-                             PyCFunctionWithKeywords func,
+-                             PyObject *arg1,
+-                             PyObject *arg2,
+-                             PyObject *arg3), {
+-    // JavaScript fallback trampoline
+-    return wasmTable.get(func)(arg1, arg2, arg3);
+-}
+-// Try to replace the JS definition of _PyEM_TrampolineCall_inner with a wasm
+-// version.
+-(function () {
+-    // Starting with iOS 18.3.1, WebKit on iOS has an issue with the garbage
+-    // collector that breaks the call trampoline. See #130418 and
+-    // https://bugs.webkit.org/show_bug.cgi?id=293113 for details.
+-    let isIOS = globalThis.navigator && (
+-        /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+-        // Starting with iPadOS 13, iPads might send a platform string that looks like a desktop Mac.
+-        // To differentiate, we check if the platform is 'MacIntel' (common for Macs and newer iPads)
+-        // AND if the device has multi-touch capabilities (navigator.maxTouchPoints > 1)
+-        (navigator.platform === 'MacIntel' && typeof navigator.maxTouchPoints !== 'undefined' && navigator.maxTouchPoints > 1)
+-    );
+-    if (isIOS) {
+-        return;
+-    }
+-    try {
+-        const trampolineModule = getWasmTrampolineModule();
+-        const trampolineInstance = new WebAssembly.Instance(trampolineModule, {
+-            env: { __indirect_function_table: wasmTable, memory: wasmMemory },
+-        });
+-        _PyEM_TrampolineCall_inner = trampolineInstance.exports.trampoline_call;
+-    } catch (e) {
+-        // Compilation error due to missing wasm-gc support, fall back to JS
+-        // trampoline
+-    }
+-})();
+-);
+-
+-PyObject*
+-_PyEM_TrampolineCall(PyCFunctionWithKeywords func,
+-                     PyObject* self,
+-                     PyObject* args,
+-                     PyObject* kw)
+-{
+-    int success = 1;
+-    PyObject *result = _PyEM_TrampolineCall_inner(&success, func, self, args, kw);
+-    if (!success) {
+-        PyErr_SetString(PyExc_SystemError, "Handler takes too many arguments");
+-    }
+-    return result;
+-}
+-
+-#endif
+diff --git a/Python/emscripten_trampoline_inner.c b/Python/emscripten_trampoline_inner.c
+deleted file mode 100644
+index a2bad48..0000000
+--- a/Python/emscripten_trampoline_inner.c
++++ /dev/null
+@@ -1,38 +0,0 @@
+-// This file must be compiled with -mgc to enable the extra wasm-gc
+-// instructions. It has to be compiled separately because not enough JS runtimes
+-// support wasm-gc yet. If the JS runtime does not support wasm-gc (or has buggy
+-// support like iOS), we will use the JS trampoline fallback.
+-
+-// We can't import Python.h here because it is compiled/linked with -nostdlib.
+-// We don't need to know what's inside PyObject* anyways. We could just call it
+-// void* everywhere. There are two reasons to do this:
+-// 1. to improve readability
+-// 2. eventually when we are comfortable requiring wasm-gc, we can merge this
+-//    into emscripten_trampoline.c without worrying about it.
+-typedef void PyObject;
+-
+-typedef PyObject* (*three_arg)(PyObject*, PyObject*, PyObject*);
+-typedef PyObject* (*two_arg)(PyObject*, PyObject*);
+-typedef PyObject* (*one_arg)(PyObject*);
+-typedef PyObject* (*zero_arg)(void);
+-
+-#define TRY_RETURN_CALL(ty, args...) \
+-  if (__builtin_wasm_test_function_pointer_signature((ty)func)) { \
+-    return ((ty)func)(args); \
+-  }
+-
+-__attribute__((export_name("trampoline_call"))) PyObject*
+-trampoline_call(int* success,
+-                void* func,
+-                PyObject* self,
+-                PyObject* args,
+-                PyObject* kw)
+-{
+-  *success = 1;
+-  TRY_RETURN_CALL(three_arg, self, args, kw);
+-  TRY_RETURN_CALL(two_arg, self, args);
+-  TRY_RETURN_CALL(one_arg, self);
+-  TRY_RETURN_CALL(zero_arg);
+-  *success = 0;
+-  return 0;
+-}
+diff --git a/Python/wasm_trampoline.c b/Python/wasm_trampoline.c
+new file mode 100644
+index 0000000..ceef8e8
+--- /dev/null
++++ b/Python/wasm_trampoline.c
+@@ -0,0 +1,48 @@
++#if defined(__wasm__) && defined(PY_CALL_TRAMPOLINE)
++
++#include <Python.h>
++
++typedef PyObject* (*three_arg)(PyObject*, PyObject*, PyObject*);
++typedef PyObject* (*two_arg)(PyObject*, PyObject*);
++typedef PyObject* (*one_arg)(PyObject*);
++typedef PyObject* (*zero_arg)(void);
++
++#define RETCALL_IF_SIG_MATCHES(ty, args...) \
++  if (__builtin_wasm_test_function_pointer_signature((ty)func)) { \
++    return ((ty)func)(args); \
++  }
++
++PyObject*
++_PyWasm_TrampolineCall(PyCFunctionWithKeywords func,
++                       PyObject* self,
++                       PyObject* args,
++                       PyObject* kw)
++{
++    RETCALL_IF_SIG_MATCHES(three_arg, self, args, kw);
++    RETCALL_IF_SIG_MATCHES(two_arg, self, args);
++    RETCALL_IF_SIG_MATCHES(one_arg, self);
++    RETCALL_IF_SIG_MATCHES(zero_arg);
++    PyErr_SetString(PyExc_SystemError, "Handler has incorrect signature");
++    return NULL;
++}
++
++typedef int (*setter_three_arg)(PyObject*, PyObject*, void*);
++typedef int (*setter_two_arg)(PyObject*, PyObject*);
++typedef int (*setter_one_arg)(PyObject*);
++typedef int (*setter_zero_arg)(void);
++
++int
++_PyWasm_TrampolineCallSetter(setter func,
++                             PyObject* self,
++                             PyObject* val,
++                             void* closure)
++{
++    RETCALL_IF_SIG_MATCHES(setter_three_arg, self, val, closure);
++    RETCALL_IF_SIG_MATCHES(setter_two_arg, self, val);
++    RETCALL_IF_SIG_MATCHES(setter_one_arg, self);
++    RETCALL_IF_SIG_MATCHES(setter_zero_arg);
++    PyErr_SetString(PyExc_SystemError, "Handler has incorrect signature");
++    return -1;
++}
++
++#endif // defined(__wasm__) && defined(PY_CALL_TRAMPOLINE)
+diff --git a/Tools/c-analyzer/cpython/_parser.py b/Tools/c-analyzer/cpython/_parser.py
+index 2d6726f..046d57c 100644
+--- a/Tools/c-analyzer/cpython/_parser.py
++++ b/Tools/c-analyzer/cpython/_parser.py
+@@ -63,7 +63,6 @@ EXCLUDED = format_conf_lines([
+     'Python/dynload_hpux.c',           # dl.h
+     'Python/emscripten_signal.c',
+     'Python/emscripten_syscalls.c',
+-    'Python/emscripten_trampoline_inner.c',
+     'Python/thread_pthread.h',
+     'Python/thread_pthread_stubs.h',
+ 
+diff --git a/Tools/wasm/emscripten/prepare_external_wasm.py b/Tools/wasm/emscripten/prepare_external_wasm.py
+deleted file mode 100644
+index 1b0a9de..0000000
+--- a/Tools/wasm/emscripten/prepare_external_wasm.py
++++ /dev/null
+@@ -1,53 +0,0 @@
+-#!/usr/bin/env python3
+-
+-import argparse
+-import sys
+-from pathlib import Path
+-
+-JS_TEMPLATE = """
+-#include "emscripten.h"
+-
+-EM_JS(void, {function_name}, (void), {{
+-    return new WebAssembly.Module(hexStringToUTF8Array("{hex_string}"));
+-}}
+-function hexStringToUTF8Array(hex) {{
+-  const bytes = [];
+-  for (let i = 0; i < hex.length; i += 2) {{
+-    bytes.push(parseInt(hex.substr(i, 2), 16));
+-  }}
+-  return new Uint8Array(bytes);
+-}});
+-"""
+-
+-
+-def prepare_wasm(input_file, output_file, function_name):
+-    # Read the compiled WASM as binary and convert to hex
+-    wasm_bytes = Path(input_file).read_bytes()
+-
+-    hex_string = "".join(f"{byte:02x}" for byte in wasm_bytes)
+-
+-    # Generate JavaScript module
+-    js_content = JS_TEMPLATE.format(
+-        function_name=function_name, hex_string=hex_string
+-    )
+-    Path(output_file).write_text(js_content)
+-
+-    print(f"Successfully compiled {input_file} and generated {output_file}")
+-    return 0
+-
+-
+-def main():
+-    parser = argparse.ArgumentParser(
+-        description="Compile WebAssembly text files using wasm-as"
+-    )
+-    parser.add_argument("input_file", help="Input .wat file to compile")
+-    parser.add_argument("output_file", help="Output file name")
+-    parser.add_argument("function_name", help="Name of the export function")
+-
+-    args = parser.parse_args()
+-
+-    return prepare_wasm(args.input_file, args.output_file, args.function_name)
+-
+-
+-if __name__ == "__main__":
+-    sys.exit(main())
+diff --git a/configure b/configure
+index 46eb066..a3d1f9d 100755
+--- a/configure
++++ b/configure
+@@ -19108,8 +19108,9 @@ PLATFORM_OBJS=
+ case $ac_sys_system in #(
+   Emscripten) :
+ 
+-    as_fn_append PLATFORM_OBJS ' Python/emscripten_signal.o Python/emscripten_trampoline.o Python/emscripten_trampoline_wasm.o Python/emscripten_syscalls.o'
+-    as_fn_append PLATFORM_HEADERS ' $(srcdir)/Include/internal/pycore_emscripten_signal.h $(srcdir)/Include/internal/pycore_emscripten_trampoline.h'
++    as_fn_append PLATFORM_OBJS ' Python/emscripten_signal.o Python/wasm_trampoline.o Python/emscripten_syscalls.o'
++    as_fn_append CFLAGS_NODIST " -mgc"
++    as_fn_append PLATFORM_HEADERS ' $(srcdir)/Include/internal/pycore_emscripten_signal.h'
+    ;; #(
+   *) :
+      ;;
+diff --git a/configure.ac b/configure.ac
+index bd4446e..e91463d 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -5156,8 +5156,9 @@ PLATFORM_OBJS=
+ 
+ AS_CASE([$ac_sys_system],
+   [Emscripten], [
+-    AS_VAR_APPEND([PLATFORM_OBJS], [' Python/emscripten_signal.o Python/emscripten_trampoline.o Python/emscripten_trampoline_wasm.o Python/emscripten_syscalls.o'])
+-    AS_VAR_APPEND([PLATFORM_HEADERS], [' $(srcdir)/Include/internal/pycore_emscripten_signal.h $(srcdir)/Include/internal/pycore_emscripten_trampoline.h'])
++    AS_VAR_APPEND([PLATFORM_OBJS], [' Python/emscripten_signal.o Python/wasm_trampoline.o Python/emscripten_syscalls.o'])
++    AS_VAR_APPEND([CFLAGS_NODIST], [" -mgc"])
++    AS_VAR_APPEND([PLATFORM_HEADERS], [' $(srcdir)/Include/internal/pycore_emscripten_signal.h'])
+   ],
+ )
+ AC_SUBST([PLATFORM_HEADERS])
+-- 
+2.55.0
+

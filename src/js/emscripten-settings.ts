@@ -225,6 +225,8 @@ function getInstantiateWasmFunc(
   binary?.catch(() => {});
   response?.catch(() => {});
   const jsvErrorImportPromise = getJsvErrorImport();
+  // This rejects if the runtime does not support wasm-gc.
+  jsvErrorImportPromise.catch(() => {});
   return function (
     imports: { [key: string]: { [key: string]: any } },
     successCallback: (
