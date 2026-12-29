@@ -64,7 +64,7 @@ repos:
         exclude: ^(benchmark/benchmarks/pystone_benchmarks/pystone\.py|src/js/package-lock\.json|packages/matplotlib/extras/fontlist\.json)$
 
   - repo: https://github.com/woodruffw/zizmor-pre-commit
-    rev: "e3eebf65325ccc992422292cb7a4baee967cf815"  # frozen: v1.26.1
+    rev: "c7d31dc612dffdd4d3b2f2b88b9660d3ab057ee8"  # frozen: v1.33.1
     hooks:
       - id: zizmor
         args: ["--pedantic", "--fix=safe"]
