@@ -226,7 +226,13 @@ export async function loadLockFile(lockFileURL: string): Promise<Lockfile> {
 export function calculateDefaultIndexURL(): string {
   let dirUrl: string;
   try {
-    dirUrl = new URL(".", import.meta.url).href;
+    if (RUNTIME_ENV.IN_SHELL) {
+      // d8 has no URL class. import.meta.url is a file system path there.
+      const url: string = import.meta.url;
+      dirUrl = url.slice(0, url.lastIndexOf("/") + 1);
+    } else {
+      dirUrl = new URL(".", import.meta.url).href;
+    }
   } catch (e) {
     // A bundler removed import.meta.url
     throw new Error(
