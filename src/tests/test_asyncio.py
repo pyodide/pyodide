@@ -1,3 +1,5 @@
+import __future__
+
 import asyncio
 import time
 
@@ -233,6 +235,23 @@ def test_eval_code_async_dedent():
     c = eval_code_async(indented_source, dedent=False)
     with pytest.raises(IndentationError):
         c.send(None)
+
+
+def test_eval_code_async_flags():
+    # Passing a flag must not turn off top level await.
+    c = eval_code_async(
+        """
+        async def f(x: undefined_name):
+            return 7
+
+        (await f(0), f.__annotations__)
+        """,
+        flags=__future__.annotations.compiler_flag,
+    )
+    with pytest.raises(StopIteration) as excinfo:
+        c.send(None)
+    # The annotation is only a string if the passed flag is used too.
+    assert excinfo.value.value == (7, {"x": "undefined_name"})
 
 
 def test_eval_code_async_loop():

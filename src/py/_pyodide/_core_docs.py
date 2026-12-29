@@ -1640,6 +1640,21 @@ def destroy_proxies(pyproxies: JsArray[Any], /) -> None:
     with the arrays created from the "pyproxies" argument of :js:meth:`~pyodide.ffi.PyProxy.toJs`
     and :py:func:`to_js`. This method is necessary because indexing the Array from
     Python automatically unwraps the PyProxy into the wrapped Python object.
+
+    Examples
+    --------
+    Track proxies created by :py:func:`to_js` and destroy them when they are
+    no longer needed:
+
+    >>> from js import Array # doctest: +RUN_IN_PYODIDE
+    >>> from pyodide.ffi import destroy_proxies, to_js
+    >>> class Example:
+    ...     pass
+    >>> pyproxies = Array.new()
+    >>> js_array = to_js([Example()], pyproxies=pyproxies)
+    >>> len(pyproxies)
+    1
+    >>> destroy_proxies(pyproxies)
     """
     pass
 

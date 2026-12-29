@@ -26,10 +26,6 @@ endif
 export PLATFORM_TRIPLET=wasm32-emscripten
 export SYSCONFIG_NAME=_sysconfigdata_$(CPYTHON_ABI_FLAGS)_emscripten_$(PLATFORM_TRIPLET)
 
-# BASH_ENV tells bash to run pyodide_env.sh on startup, which sets various
-# environment variables. The next line instructs make to use bash to run each
-# command.
-export BASH_ENV := $(PYODIDE_ROOT)/pyodide_env.sh
 SHELL := /usr/bin/env bash
 
 version_tmp_1 := $(subst ., ,$(PYVERSION:v%=%))
@@ -43,8 +39,25 @@ export PYMINOR=$(word 2,$(version_tuple))
 export PYMICRO=$(word 3,$(version_tuple))
 export PYSTABLEVERSION=$(PYMAJOR).$(PYMINOR).$(PYMICRO)
 
-export HOSTPYTHONROOT=$(shell python${PYMAJOR}.${PYMINOR} -c "import sys; print(sys.prefix)")
+export HOSTPYTHONROOT := $(shell python${PYMAJOR}.${PYMINOR} -c "import sys; print(sys.prefix)")
 export HOSTPYTHON=$(HOSTPYTHONROOT)/bin/python$(PYMAJOR).$(PYMINOR)
+
+# Put the local Emscripten toolchain on PATH (avoiding duplicates in recursive make).
+ifneq ($(PATH),)
+ifeq (,$(findstring $(PYODIDE_EMSDK_DIR)/upstream/emscripten,$(PATH)))
+export PATH := $(PYODIDE_EMSDK_DIR)/upstream/emscripten:$(PATH)
+endif
+endif
+
+# Ensure emcc uses the build Python rather than e.g. macOS /usr/bin/python3.
+export EMSDK_PYTHON ?= $(HOSTPYTHON)
+
+# Use ccache to speed up compilation if available, unless explicitly overridden.
+ifeq ($(origin EM_COMPILER_WRAPPER),undefined)
+ifneq (,$(shell command -v ccache 2>/dev/null))
+export EM_COMPILER_WRAPPER := ccache
+endif
+endif
 
 export PYTHON_ARCHIVE_URL=https://www.python.org/ftp/python/$(PYSTABLEVERSION)/Python-$(PYVERSION).tgz
 

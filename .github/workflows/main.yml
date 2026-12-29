@@ -639,7 +639,6 @@ jobs:
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: "6379"
         run: |
-          source pyodide_env.sh
           tools/pytest_wrapper.py \
             --verbose \
             --runtime=node-no-host \

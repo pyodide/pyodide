@@ -642,7 +642,7 @@ async def eval_code_async(
         the expression. Use the ``return_mode`` and ``quiet_trailing_semicolon``
         parameters to modify this default behavior.
     """
-    flags = flags or ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
+    flags |= ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
     return (
         await CodeRunner(
             source,

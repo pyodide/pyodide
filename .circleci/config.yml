@@ -369,7 +369,7 @@ jobs:
               export CACHE_DIR=".test_cache/<< parameters.cache-dir >>"
             fi
             echo "pytest cache dir: $CACHE_DIR"
-            source pyodide_env.sh
+            EMSDK_QUIET=1 source emsdk/emsdk-*/emsdk_env.sh
             tools/pytest_wrapper.py \
               --junitxml=test-results/junit.xml \
               --verbose \

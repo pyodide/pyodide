@@ -38,10 +38,12 @@ _DUMP_TARGET = ".dump_build_config"
 # machine the cross-build environment was created on, or are only used to run
 # the build of Pyodide itself.
 _EXCLUDED_VARS = {
-    "BASH_ENV",
+    "EMSDK_PYTHON",
+    "EM_COMPILER_WRAPPER",
     "HOSTPYTHON",
     "HOSTPYTHONROOT",
     "MAKEFLAGS",
+    "PATH",
 }
 
 # A rule that prints, as JSON, the exported variables that are defined in the
@@ -82,9 +84,6 @@ def get_build_config(
                 str(makefile_envs),
                 "-f",
                 str(dump_makefile),
-                # Don't source pyodide_env.sh, it modifies the environment
-                # according to the local emsdk installation.
-                "BASH_ENV=",
                 _DUMP_TARGET,
             ],
             capture_output=True,

@@ -161,7 +161,6 @@ $(PYINSTALL)/lib/libffi.a: $(PYBUILD)/.patched
 		&& git init \
 		&& git fetch --depth 1 $(LIBFFIREPO) $(LIBFFI_COMMIT) \
 		&& git checkout FETCH_HEAD \
-		&& . $(PYODIDE_EMSDK_DIR)/emsdk_env.sh \
 		&& TARGET_HOST=wasm32 ./testsuite/emscripten/build.sh \
 		&& make install \
 	)
@@ -177,7 +176,6 @@ $(PYINSTALL)/lib/libhiwire.a:
 		&& git init \
 		&& git fetch --depth 1 $(HIWIREREPO) $(HIWIRE_COMMIT) \
 		&& git checkout FETCH_HEAD \
-		&& . $(PYODIDE_EMSDK_DIR)/emsdk_env.sh \
 		&& CC=emcc EMSCRIPTEN_DEDUPLICATE=1 EXTERN_FAIL=1 make \
 	)
 	mkdir -p $(PYINSTALL)/include
@@ -191,8 +189,6 @@ $(PYINSTALL)/lib/liblzma.a:
 	(\
 		cd $(LZMABUILD) \
 		&& wget -q -O - $(LZMATARBALL) | tar -xz --strip-components=1 \
-		&& . $(PYODIDE_EMSDK_DIR)/emsdk_env.sh \
-		&& . $(PYODIDE_ROOT)/pyodide_env.sh \
 		&& emconfigure ./configure \
 			CFLAGS="-fPIC -Os" \
 			--disable-xz \
@@ -221,8 +217,6 @@ $(PYINSTALL)/lib/libzstd.a:
 	(\
 		cd $(ZSTDBUILD) \
 		&& wget -q -O - $(ZSTDTARBALL) | tar -xz --strip-components=1 \
-		&& . $(PYODIDE_EMSDK_DIR)/emsdk_env.sh \
-		&& . $(PYODIDE_ROOT)/pyodide_env.sh \
 		&& emcmake cmake build/cmake \
 			-B build-wasm \
 			-DCMAKE_BUILD_TYPE=MinSizeRel \
@@ -250,8 +244,6 @@ $(PYINSTALL)/lib/libsqlite3.a:
 	(\
 		cd $(SQLITE3BUILD) \
 		&& wget -q -O - $(SQLITE3TARBALL) | tar -xz --strip-components=1 \
-		&& . $(PYODIDE_EMSDK_DIR)/emsdk_env.sh \
-		&& . $(PYODIDE_ROOT)/pyodide_env.sh \
 		&& emconfigure ./configure \
 			CFLAGS="-fPIC -Os" \
 			--disable-readline \

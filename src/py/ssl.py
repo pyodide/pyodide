@@ -725,7 +725,13 @@ class SSLSocket(socket):
         ssl_sock._closed = False
 
         # Detach the original socket so it doesn't close the fd on __del__
+        sock_timeout = sock.gettimeout()
         sock.detach()
+
+        # The new socket object starts out blocking, but it shares its file
+        # descriptor with sock, which is non-blocking if sock had a timeout.
+        # Carry the timeout over, as CPython's SSLSocket._create() does.
+        ssl_sock.settimeout(sock_timeout)
 
         ssl_sock._sslobj = None
         ssl_sock._context = context
