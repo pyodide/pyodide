@@ -59,8 +59,12 @@ jobs:
           gnupg2 libdbus-glib-1-2 sudo sqlite3 \
           ninja-build jq xxd
 
+      # Only PRs and pushes use cache. Scheduled and manual workflow
+      # runs, which publish the nightly cross-build environments,
+      # must not use the cache.
       - name: Restore ccache outputs
         id: ccache
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/ccache
@@ -94,7 +98,7 @@ jobs:
 
       # Pull requests restore the cache of their base branch and do not add to it.
       - name: Save ccache outputs
-        if: github.event_name != 'pull_request' && steps.ccache.outputs.cache-hit != 'true'
+        if: github.event_name == 'push' && steps.ccache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /tmp/ccache
