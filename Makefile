@@ -112,6 +112,8 @@ $(CPYTHONINSTALL)/.installed-pyodide: $(CPYTHONINSTALL)/include/pyodide/.install
 
 dist/pyodide.asm.mjs: \
 	src/core/main.o  \
+	src/core/jsverror.wasm \
+	src/core/libjsverror.js \
 	$(wildcard src/py/lib/*.py) \
 	$(CPYTHONLIB) \
 	$(CPYTHONINSTALL)/.installed-pyodide \
@@ -122,6 +124,15 @@ dist/pyodide.asm.mjs: \
    # For unknown reason, a side module cannot see symbols when libGL is linked to it.
 	embuilder build libgl
 	$(CXX) -o dist/pyodide.asm.mjs -lpyodide src/core/main.o $(MAIN_MODULE_LDFLAGS)
+
+   # Merge jsverror.wasm into the main module. The main module imports the
+   # sentinel functions from "env", so we call jsverror.wasm "env" and then
+   # wasm-merge resolves these imports to the functions in jsverror.wasm.
+   # wasm-merge drops the name section unless we pass -g.
+	$(PYODIDE_EMSDK_DIR)/upstream/bin/wasm-merge -all $(if $(filter-out -g0,$(DBGFLAGS)),-g) \
+		dist/pyodide.asm.wasm main \
+		src/core/jsverror.wasm env \
+		-o dist/pyodide.asm.wasm
 
 	if [[ -n $${PYODIDE_SOURCEMAP+x} ]] || [[ -n $${PYODIDE_SYMBOLS+x} ]] || [[ -n $${PYODIDE_DEBUG_JS+x} ]]; then \
 		cd dist && npx prettier -w pyodide.asm.mjs ; \
@@ -167,9 +178,7 @@ dist/pyodide.js:                             \
 		src/js/compat.ts                     \
 		src/js/emscripten-settings.ts        \
 		src/js/version.ts                    \
-		src/js/fs/opfs.ts                    \
-		src/core/jsverror.ts                 \
-		src/core/jsverror.wasm
+		src/js/fs/opfs.ts
 	cd src/js && npm run build
 
 src/core/stack_switching/stack_switching.out.js: src/core/stack_switching/*.mjs node_modules/.installed

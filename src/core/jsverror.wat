@@ -2,8 +2,8 @@
 ;; instructions and types we need. My pipe dream is to implement the needed
 ;; primitives into llvm. But that will be a lot of work.
 ;;
-;; We could use wasm-merge to merge this module with the main module which
-;; would allow better optimization.
+;; After linking, we use wasm-merge to merge this module into the main module,
+;; see the dist/pyodide.asm.mjs rule in the Makefile.
 ;;
 ;; We define two sentinel values here: the error marker and the "no value"
 ;; marker. They need to have distinct types so that we can tell them apart with
