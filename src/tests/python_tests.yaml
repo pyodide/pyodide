@@ -31,8 +31,16 @@
     xfail: didn't correctly embed test data
 - test___all__
 - test__colorize
-- test__interpchannels
-- test__interpreters
+- test__interpchannels:
+    skip:
+      # Only runs in pthreads builds. A read from os.pipe() does not block.
+      - test_channel_list_interpreters_*
+      - test_send_recv_different_interpreters
+      - test_send_recv_same_interpreter
+- test__interpreters:
+    skip:
+      # Only runs in pthreads builds. A read from os.pipe() does not block.
+      - test_import_in_interpreter
 - test__locale
 - test__opcode
 - test__osx_support:
@@ -525,10 +533,19 @@
     - test_getsource_stdlib_decimal
 - test_int
 - test_int_literal
-- test_interpreters.test_api
-- test_interpreters.test_channels
+- test_interpreters.test_api:
+    # Only runs in pthreads builds. The test helper of Python 3.14 expects
+    # EBADF == 9. It is 8 on Emscripten.
+    xfail: test helper expects EBADF == 9
+- test_interpreters.test_channels:
+    # Only runs in pthreads builds. The test helper of Python 3.14 expects
+    # EBADF == 9. It is 8 on Emscripten.
+    xfail: test helper expects EBADF == 9
 - test_interpreters.test_lifecycle
-- test_interpreters.test_queues
+- test_interpreters.test_queues:
+    # Only runs in pthreads builds. The test helper of Python 3.14 expects
+    # EBADF == 9. It is 8 on Emscripten.
+    xfail: test helper expects EBADF == 9
 - test_interpreters.test_stress
 - test_io:
     skip:
@@ -844,9 +861,15 @@
 - test_thread
 - test_thread_local_bytecode
 - test_threadedtempfile
-- test_threading
+- test_threading:
+    skip:
+      # Only runs in pthreads builds. There are no signals to interrupt sleep().
+      - test_PyThreadState_SetAsyncExc_interrupts_sleep
 - test_threading_local
-- test_threadsignals
+- test_threadsignals:
+    # In pthreads builds the tests run but use signal.alarm, which does not
+    # exist on Emscripten.
+    xfail: needs signal.alarm
 - test_time:
     skip:
     - test_pthread_getcpuclockid   #  time.pthread_getcpuclockid(threading.get_ident()) fails

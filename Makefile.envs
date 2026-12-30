@@ -157,6 +157,18 @@ ifdef PYODIDE_ASSERTIONS
 	EXTRA_CFLAGS+= -DDEBUG_F
 endif
 
+# Experimental pthreads support (see docs/development/pthreads-prototype.md).
+# Opt in with PYODIDE_PTHREADS=1. Every object linked into the main module and
+# every side module must be compiled with -pthread, so it goes into the base
+# flags, which pyodide-build also picks up for package builds.
+ifdef PYODIDE_PTHREADS
+	export PTHREAD_FLAG=-pthread
+	EXTRA_CFLAGS+= -pthread
+	EXTRA_LDFLAGS+= -pthread -Wno-pthreads-mem-growth
+	MAIN_MODULE_PTHREAD_LDFLAGS=-sPTHREAD_POOL_SIZE=8 -sPTHREAD_POOL_SIZE_STRICT=0 \
+		-Wl,--wrap=hiwire_get -Wl,--wrap=hiwire_pop -Wl,--wrap=hiwire_decref
+endif
+
 
 export OPTFLAGS=-O2
 export CFLAGS_BASE=\
@@ -237,7 +249,8 @@ export MAIN_MODULE_LDFLAGS= $(MAIN_MODULE_LDFLAGS_COMMON) \
 	-Wl,--wrap=__syscall_sendto \
 	-Wl,--wrap=__syscall_shutdown \
 	-Wl,--wrap=__syscall_fcntl64 \
-	-Wl,--wrap=__syscall_poll
+	-Wl,--wrap=__syscall_poll \
+	$(MAIN_MODULE_PTHREAD_LDFLAGS)
 
 EXPORTS=_main \
    ,_free \

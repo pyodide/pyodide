@@ -1,0 +1,10 @@
+# Appended to Setup.local in PYODIDE_PTHREADS=1 builds.
+#
+# Every subinterpreter has its own GIL, so concurrent.interpreters and
+# InterpreterPoolExecutor run Python code on several cores.
+
+*static*
+
+_interpreters _interpretersmodule.c
+_interpchannels _interpchannelsmodule.c
+_interpqueues _interpqueuesmodule.c

@@ -13,6 +13,8 @@ declare global {
   export const ABI_VERSION: string;
   /** The initial size of the WebAssembly heap in bytes, injected at build time from INITIAL_MEMORY. */
   export const DEFAULT_INITIAL_MEMORY: number;
+  /** True in a PYODIDE_PTHREADS build: the WebAssembly memory is shared. */
+  export const SHARED_MEMORY: boolean;
 }
 
 /** @hidden */

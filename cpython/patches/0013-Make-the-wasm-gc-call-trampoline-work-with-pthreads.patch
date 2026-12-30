@@ -1,0 +1,127 @@
+From 468b4f1bc27402511c0389c6e299c5009f4e7460 Mon Sep 17 00:00:00 2001
+Subject: [PATCH 13/13] Make the wasm-gc call trampoline work with pthreads
+
+The wasm-gc trampoline function pointer is created with addFunction on
+the main thread. Every pthread has its own WebAssembly.Table and
+Emscripten only mirrors dlopen'd libraries between thread tables, not
+addFunction entries, so the table index stored in (shared)
+_PyRuntimeState is out of bounds on other threads: the first Python
+call on a spawned thread crashes with "RuntimeError: table index is out
+of bounds" in _PyEM_TrampolineCall. The trampoline module also fails to
+instantiate, because its memory import is not declared shared.
+
+In shared memory builds, use the table index of a function of the main
+module as the trampoline pointer, which is the same on all threads. The
+first call on each thread instantiates the trampoline module and puts it
+into the calling thread's table at that index. Build the trampoline
+module with a shared memory import when --enable-wasm-pthreads is set.
+
+Builds without shared memory do not change.
+---
+ Makefile.pre.in                |  6 +++-
+ Python/emscripten_trampoline.c | 60 ++++++++++++++++++++++++++++++++++
+ 2 files changed, 65 insertions(+), 1 deletion(-)
+
+diff --git a/Makefile.pre.in b/Makefile.pre.in
+index 08ad5f4..fad38cf 100644
+--- a/Makefile.pre.in
++++ b/Makefile.pre.in
+@@ -3110,7 +3110,11 @@ Python/asm_trampoline.o: $(srcdir)/Python/asm_trampoline.S
+ 
+ Python/emscripten_trampoline_inner.wasm: $(srcdir)/Python/emscripten_trampoline_inner.c
+ 	# emcc has a path that ends with emsdk/upstream/emscripten/emcc, we're looking for emsdk/upstream/bin/clang.
+-	$$(dirname $$(dirname $(CC)))/bin/clang -o $@ $< -mgc -O2 -Wl,--no-entry -Wl,--import-table -Wl,--import-memory -target wasm32-unknown-unknown -nostdlib
++	# With pthreads the imported memory is shared, and the import must say so.
++	case " $(CONFIGURE_CFLAGS_NODIST) " in \
++		*" -pthread "*) shared_memory="-matomics -mbulk-memory -Wl,--shared-memory -Wl,--max-memory=4294967296" ;; \
++	esac; \
++	$$(dirname $$(dirname $(CC)))/bin/clang -o $@ $< -mgc -O2 -Wl,--no-entry -Wl,--import-table -Wl,--import-memory $$shared_memory -target wasm32-unknown-unknown -nostdlib
+ 
+ Python/emscripten_trampoline_wasm.c: Python/emscripten_trampoline_inner.wasm
+ 	$(PYTHON_FOR_REGEN) $(srcdir)/Tools/wasm/emscripten/prepare_external_wasm.py $< $@ getWasmTrampolineModule
+diff --git a/Python/emscripten_trampoline.c b/Python/emscripten_trampoline.c
+index bc851b8..6f4d384 100644
+--- a/Python/emscripten_trampoline.c
++++ b/Python/emscripten_trampoline.c
+@@ -47,6 +47,40 @@ typedef PyObject* (*TrampolineFunc)(int* success,
+                                     PyObject* args,
+                                     PyObject* kw);
+ 
++#if defined(__EMSCRIPTEN_SHARED_MEMORY__)
++// Every thread has its own WebAssembly.Table and its own JS realm. Emscripten
++// only keeps dlopen'd libraries in sync between the tables, so a table index
++// made with addFunction is only valid on the thread that made it. Instead,
++// each thread puts the wasm-gc trampoline into its own table at the index of
++// _PyEM_TrampolineSlot. That index is the same on every thread because the
++// function is part of the main module.
++EM_JS_DEPS(_PyEM_trampoline, "$setWasmTableEntry");
++
++EM_JS(PyObject*, _PyEM_TrampolineCall_JS, (PyCFunctionWithKeywords func, PyObject *arg1, PyObject *arg2, PyObject *arg3), {
++    return wasmTable.get(func)(arg1, arg2, arg3);
++});
++
++// Returns 1 if the calling thread's table entry now holds the wasm-gc
++// trampoline, 0 if the thread has to use the JS trampoline.
++EM_JS(int, _PyEM_InstallThreadTrampoline, (TrampolineFunc slot), {
++    if (_PyEM_trampolineUnavailable) {
++        return 0;
++    }
++    try {
++        const trampolineInstance = new WebAssembly.Instance(getWasmTrampolineModule(), {
++            env: { __indirect_function_table: wasmTable, memory: wasmMemory },
++        });
++        setWasmTableEntry(slot, trampolineInstance.exports.trampoline_call);
++        return 1;
++    } catch (e) {
++        // Compilation error due to missing wasm-gc support
++        _PyEM_trampolineUnavailable = true;
++        return 0;
++    }
++}
++var _PyEM_trampolineUnavailable = false;
++);
++#else
+ /**
+  * Backwards compatible trampoline works with all JS runtimes
+  */
+@@ -80,6 +114,27 @@ addOnPreRun(function setEmscriptenTrampoline() {
+     HEAP32[(__PyRuntime + offset) / 4] = ptr;
+ });
+ );
++#endif
++
++#if defined(__EMSCRIPTEN_SHARED_MEMORY__)
++// The first trampoline call on each thread lands here and replaces the
++// calling thread's table entry for this function.
++static PyObject*
++_PyEM_TrampolineSlot(int* success,
++                     PyCFunctionWithKeywords func,
++                     PyObject* self,
++                     PyObject* args,
++                     PyObject* kw)
++{
++    if (_PyEM_InstallThreadTrampoline(_PyEM_TrampolineSlot)) {
++        // Load the pointer from memory so the compiler has to emit an
++        // indirect call, which now goes to the wasm-gc trampoline.
++        return _PyRuntime.emscripten_trampoline(success, func, self, args, kw);
++    }
++    *success = 1;
++    return _PyEM_TrampolineCall_JS(func, self, args, kw);
++}
++#endif
+ 
+ PyObject*
+ _PyEM_TrampolineCall(PyCFunctionWithKeywords func,
+@@ -89,7 +144,12 @@ _PyEM_TrampolineCall(PyCFunctionWithKeywords func,
+ {
+     TrampolineFunc trampoline = _PyRuntime.emscripten_trampoline;
+     if (trampoline == 0) {
++#if defined(__EMSCRIPTEN_SHARED_MEMORY__)
++        // Benign race: every thread stores the same value.
++        trampoline = _PyRuntime.emscripten_trampoline = _PyEM_TrampolineSlot;
++#else
+         return _PyEM_TrampolineCall_JS(func, self, args, kw);
++#endif
+     }
+     int success = 1;
+     PyObject *result = trampoline(&success, func, self, args, kw);

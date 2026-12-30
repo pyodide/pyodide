@@ -161,9 +161,9 @@ _python2js_long(PyObject* x)
 // length regresses).
 //
 // Caveats handled in _python2js_ascii:
-//   - TextDecoder.decode throws on a view backed by a SharedArrayBuffer.
-//     Pyodide's heap is not SAB-backed today, but we guard against it (and fall
-//     back to the loop) for safety, mirroring Emscripten's UTF8ToString.
+//   - TextDecoder.decode throws on a view backed by a SharedArrayBuffer in
+//     browsers. In pthreads builds the heap is shared, so we decode a copy,
+//     mirroring Emscripten's UTF8ToString.
 //
 //
 // Q: Is it okay to use str += more_str in a loop? Does this perform a lot of
@@ -177,12 +177,16 @@ _python2js_long(PyObject* x)
 // Fast path for ASCII strings (PyUnicode_IS_ASCII). For longer strings, decode
 // the byte range with a cached TextDecoder; for short strings the `+=` loop is
 // faster, so keep using it below the threshold.
+#ifdef __EMSCRIPTEN_SHARED_MEMORY__
+#define HEAPU8_DECODE_VIEW slice
+#else
+#define HEAPU8_DECODE_VIEW subarray
+#endif
+
 EM_JS_VAL(JsVal, _python2js_ascii, (const char* ptr, int len), {
   // TextDecoder beats the loop only once strings get long enough; the measured
   // crossover is around 44-48 chars and we use 64 for margin (see the FAQ
-  // above). TextDecoder.decode also throws on a SharedArrayBuffer-backed view,
-  // so only take the fast path on a plain ArrayBuffer (Pyodide's heap today).
-  // Both checks are cheap, so we leave them inline rather than hoisting.
+  // above).
   if (len >= 64) {
     // Cache one TextDecoder instance. The `"latin1"` label is windows-1252, but
     // it agrees with ASCII over 0x00-0x7F, which is all we feed it.
@@ -191,7 +195,7 @@ EM_JS_VAL(JsVal, _python2js_ascii, (const char* ptr, int len), {
       decoder = Module._asciiTextDecoder = new TextDecoder("latin1");
     }
     const start = HEAP_INDEX_8(ptr);
-    return decoder.decode(Module.HEAPU8.subarray(start, start + len));
+    return decoder.decode(Module.HEAPU8.HEAPU8_DECODE_VIEW(start, start + len));
   }
   let jsstr = "";
   for (let i = 0; i < len; ++i) {

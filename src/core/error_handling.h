@@ -88,6 +88,23 @@ console_error_obj(JsVal obj);
 #define IF_DEBUG(arg)
 #endif
 
+// The JS side of the FFI (hiwire, API, ...) only exists on the main thread. In
+// a pthreads build, fail with a Python exception on other threads.
+#ifdef __EMSCRIPTEN_SHARED_MEMORY__
+#define EM_JS_MAIN_THREAD_ONLY(sentinel)                                       \
+  if (ENVIRONMENT_IS_PTHREAD) {                                                \
+    _set_wrong_thread_error();                                                 \
+    return sentinel;                                                           \
+  }
+#define EM_JS_MAIN_THREAD_ONLY_NOERR(sentinel)                                 \
+  if (ENVIRONMENT_IS_PTHREAD) {                                                \
+    return sentinel;                                                           \
+  }
+#else
+#define EM_JS_MAIN_THREAD_ONLY(sentinel)
+#define EM_JS_MAIN_THREAD_ONLY_NOERR(sentinel)
+#endif
+
 // Need an extra layer to expand LOG_EM_JS_ERROR.
 #define EM_JS_MACROS(ret, func_name, args, body...)                            \
   EM_JS(ret, func_name, args, body)
@@ -99,6 +116,7 @@ console_error_obj(JsVal obj);
 
 #define EM_JS_REF(ret, func_name, args, body...)                               \
   EM_JS_MACROS(ret WARN_UNUSED, func_name, args, {                             \
+    EM_JS_MAIN_THREAD_ONLY(0)                                                  \
     try    /* intentionally no braces, body already has them */                \
       body /* <== body of func */                                              \
     catch (e) {                                                                \
@@ -111,6 +129,7 @@ console_error_obj(JsVal obj);
 
 #define EM_JS_VAL(ret, func_name, args, body...)                               \
   EM_JS_MACROS(ret WARN_UNUSED, func_name, args, {                             \
+    EM_JS_MAIN_THREAD_ONLY(_Jsv_GetError_import())                             \
     try    /* intentionally no braces, body already has them */                \
       body /* <== body of func */                                              \
     catch (e) {                                                                \
@@ -123,6 +142,7 @@ console_error_obj(JsVal obj);
 
 #define EM_JS_NUM(ret, func_name, args, body...)                               \
   EM_JS_MACROS(ret WARN_UNUSED, func_name, args, {                             \
+    EM_JS_MAIN_THREAD_ONLY(-1)                                                 \
     try    /* intentionally no braces, body already has them */                \
       body /* <== body of func */                                              \
     catch (e) {                                                                \
@@ -136,6 +156,7 @@ console_error_obj(JsVal obj);
 // If there is a Js error, catch it and return false.
 #define EM_JS_BOOL(ret, func_name, args, body...)                              \
   EM_JS_MACROS(ret WARN_UNUSED, func_name, args, {                             \
+    EM_JS_MAIN_THREAD_ONLY_NOERR(false)                                        \
     try    /* intentionally no braces, body already has them */                \
       body /* <== body of func */                                              \
     catch (e) {                                                                \

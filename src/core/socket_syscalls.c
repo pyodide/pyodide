@@ -2,6 +2,7 @@
 #include "error_handling.h"
 #include "jslib.h"
 #include "jsmemops.h"
+#include <emscripten/threading.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -184,6 +185,14 @@ int __wrap___syscall_fcntl64(int fd, int cmd, intptr_t varargs)
 
 int __wrap___syscall_poll(intptr_t fds, int nfds, int timeout)
 {
+#ifdef __EMSCRIPTEN_SHARED_MEMORY__
+  // Emscripten proxies poll() to the main thread and waits for a promise there.
+  // This deadlocks while the main thread is blocked, for example in join().
+  // The selectors module calls poll() with no fds when it is imported.
+  if (nfds == 0 && timeout == 0 && !emscripten_is_main_runtime_thread()) {
+    return 0;
+  }
+#endif
   JsVal p = _maybe_poll_async(fds, nfds, timeout);
   if (__builtin_wasm_ref_is_null_extern(p)) {
     return __real___syscall_poll(fds, nfds, timeout);

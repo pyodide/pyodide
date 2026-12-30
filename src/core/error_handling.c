@@ -36,6 +36,16 @@ EM_JS(void, console_error_obj, (JsVal obj), {
 });
 // clang-format on
 
+#ifdef __EMSCRIPTEN_SHARED_MEMORY__
+// Called by EM_JS_MAIN_THREAD_ONLY.
+EMSCRIPTEN_KEEPALIVE void
+set_wrong_thread_error(void)
+{
+  PyErr_SetString(PyExc_RuntimeError,
+                  "JavaScript objects can only be used from the main thread");
+}
+#endif
+
 /**
  * Set Python error indicator from JavaScript.
  *
