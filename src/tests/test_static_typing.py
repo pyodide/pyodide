@@ -75,6 +75,7 @@ def test_callable_generic():
     assert_no_error(getsource(_))
 
 
+# TODO: remove the xfail when https://github.com/pyrefly-org/pyrefly/issues/5667 is fixed
 @mark.xfail(
     strict=True,
     raises=AssertionError,
