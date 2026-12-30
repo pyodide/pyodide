@@ -299,6 +299,14 @@ jobs:
     defaults: *build-core-defaults
     steps: *build-core-steps
 
+  build-xbuildenv:
+    name: Build cross-build environment
+    permissions:
+      contents: read
+    uses: $/.github/workflows/build-xbuildenv.yml
+    with:
+      ref: ${{ github.sha }}
+
   test-core:
     name: Test core (${{ matrix.browser }}, ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}
