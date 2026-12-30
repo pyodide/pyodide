@@ -152,7 +152,7 @@ export async function loadBinaryFile(
   if (!r.ok) {
     throw new Error(`Failed to load '${path}': request failed.`);
   }
-  return new Uint8Array(await r.arrayBuffer());
+  return await r.bytes();
 }
 
 /**

@@ -53,7 +53,7 @@ Pyodide requires at least the following browser versions:
 | Browser | Version | Release date    |
 | ------- | ------- | --------------- |
 | Firefox | 131     | 1 October 2024  |
-| Chrome  | 119     | 31 October 2023 |
+| Chrome  | 132     | 14 January 2025 |
 | Safari  | 18.4    | 31 March 2025   |
 
 Pyodide is also broken on iOS versions less than 18.6. These versions have a
