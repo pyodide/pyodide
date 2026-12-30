@@ -2,10 +2,16 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from pyodide_build.xbuildenv_releases import CrossBuildEnvMetaSpec
 
 sys.path.append(str(Path(__file__).parents[1]))
-from update_cross_build_releases import add_version, parse_env_var
+from update_cross_build_releases import (
+    add_version,
+    nightly_sort_key,
+    parse_env_var,
+)
 
 
 def test_add_version():
@@ -177,6 +183,38 @@ def test_exclude_none():
     assert "python_version" in metadata["releases"]["0.17.0"]
     # unspecified fields should be excluded
     assert "min_pyodide_build_version" not in metadata["releases"]["0.17.0"]
+
+
+@pytest.mark.parametrize(
+    "new_version, expected_order",
+    [
+        ("20260103", ["20260103", "20260102-abi_2026_5", "20260102", "20260101"]),
+        ("20260101-1", ["20260102-abi_2026_5", "20260102", "20260101-1", "20260101"]),
+    ],
+)
+def test_add_version_nightly(new_version, expected_order):
+    releases = {
+        version: {
+            "version": version,
+            "url": f"https://example.com/{version}/xbuildenv.tar.bz2",
+            "sha256": "1234567890abcdef",
+            "python_version": "3.14.2",
+            "emscripten_version": "5.0.3",
+            "min_pyodide_build_version": "0.26.0",
+        }
+        for version in ["20260102-abi_2026_5", "20260102", "20260101"]
+    }
+
+    new_metadata_raw = add_version(
+        json.dumps({"releases": releases}),
+        new_version,
+        f"https://example.com/{new_version}/xbuildenv.tar.bz2",
+        "abcdef1234567890",
+        sort_key=nightly_sort_key,
+    )
+
+    new_metadata = CrossBuildEnvMetaSpec.from_json(new_metadata_raw)
+    assert list(new_metadata.releases) == expected_order
 
 
 def test_parse_env_var():
