@@ -60,7 +60,7 @@ jobs:
           command: |
             # Everything that goes into `make -C cpython`, plus the host Python
             # version (used to build frozen modules and sysconfigdata).
-            # TODO: Ideally this could be more fine-grained (e.g. use only relavant variables from Makefile.envs)
+            # TODO: Ideally this could be more fine-grained (e.g. use only relevant variables from Makefile.envs)
             git ls-files cpython emsdk Makefile.envs | LC_ALL=C sort \
               | xargs sha256sum > cpython_cache_key.txt
             python3 --version >> cpython_cache_key.txt
