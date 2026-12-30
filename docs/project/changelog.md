@@ -97,6 +97,11 @@ myst:
   In this case, stdin is now treated as empty and reading from it returns EOF.
   {pr}`6555`
 
+- {{ Breaking }} `pyodide.js` now is a wrapper around `pyodide.mjs`. We
+  encourage users who still include `pyodide.js` to switch to  using
+  `pyodide.mjs` directly if possible.
+  {pr}`6684`
+
 ### JavaScript API
 
 - {{ Fix }} In Node.js, {js:func}`~pyodide.loadPackage` now fetches absolute
