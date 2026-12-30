@@ -5,7 +5,11 @@ from pathlib import Path
 import pytest
 
 sys.path.append(str(Path(__file__).parents[1]))
-from create_xbuildenv import _check_unisolated_packages_match_dist, create
+from create_xbuildenv import (
+    _check_unisolated_packages_match_dist,
+    _summarize,
+    create,
+)
 
 
 def _write_lockfile(pyodide_root: Path, versions: dict[str, str]) -> None:
@@ -65,6 +69,61 @@ def test_check_unisolated_packages_no_lockfile(tmp_path):
 
     _check_unisolated_packages_match_dist(
         tmp_path, {"numpy": "2.4.3"}, skip_missing_files=True
+    )
+
+
+def test_summarize(tmp_path):
+    xbuildenv = tmp_path / "xbuildenv"
+    lockfile = xbuildenv / "pyodide-root" / "dist" / "pyodide-lock.json"
+    lockfile.parent.mkdir(parents=True)
+    lockfile.write_text(
+        json.dumps(
+            {
+                "packages": {
+                    "openblas": {
+                        "name": "openblas",
+                        "version": "0.3.26",
+                        "sha256": "bbbb",
+                        "package_type": "shared_library",
+                    },
+                    "micropip": {
+                        "name": "micropip",
+                        "version": "0.11.0",
+                        "sha256": "aaaa",
+                        "package_type": "package",
+                    },
+                }
+            }
+        )
+    )
+    static_lib = xbuildenv / "site-packages-extras" / "scipy" / "libsf_error_state.a"
+    static_lib.parent.mkdir(parents=True)
+    static_lib.touch()
+
+    summary = _summarize(
+        xbuildenv,
+        {"scipy": "1.18.1", "numpy": "2.5.4"},
+        python_version="3.14.2",
+        emscripten_version="5.0.3",
+    )
+
+    assert "| Python version | `3.14.2` |" in summary
+    assert "| Emscripten version | `5.0.3` |" in summary
+    assert "| numpy | `2.5.4` |\n| scipy | `1.18.1` |" in summary
+    assert (
+        "## Pyodide runtime packages\n\n"
+        "| Package | Version | SHA-256 |\n"
+        "| --- | --- | --- |\n"
+        "| micropip | `0.11.0` | `aaaa` |\n"
+    ) in summary
+    assert (
+        "## Pyodide runtime shared libraries\n\n"
+        "| Library | Version | SHA-256 |\n"
+        "| --- | --- | --- |\n"
+        "| openblas | `0.3.26` | `bbbb` |\n"
+    ) in summary
+    assert (
+        "## Static libraries\n\n| Library |\n| --- |\n| sf_error_state |\n" in summary
     )
 
 

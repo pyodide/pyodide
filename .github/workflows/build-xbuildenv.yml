@@ -114,6 +114,11 @@ jobs:
           MATRIX_BUILD_TYPE: ${{ matrix.build_type }}
         run: |
           python tools/create_xbuildenv.py .
+          # create_xbuildenv.py writes the job summary. The nightly cross-build
+          # environments repository uses a copy of it as release notes.
+          if [[ -s "$GITHUB_STEP_SUMMARY" ]]; then
+            cp "$GITHUB_STEP_SUMMARY" xbuildenv-summary.md
+          fi
           if [[ "$MATRIX_BUILD_TYPE" == "debug" ]]; then
             tar cjf xbuildenv-debug.tar.bz2 ./xbuildenv/
             tar czf xbuildenv-debug.tar.gz ./xbuildenv/
@@ -129,5 +134,6 @@ jobs:
           path: |
             xbuildenv*.tar.bz2
             xbuildenv*.tar.gz
+            xbuildenv-summary.md
           if-no-files-found: error
           retention-days: 1
