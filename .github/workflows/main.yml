@@ -155,6 +155,13 @@ jobs:
           restore-keys: |
             ccache-v2-${{ hashFiles('Makefile.envs', 'emsdk/patches/*.patch') }}-${{ runner.os }}-
 
+      - name: Cache CPython build
+        id: cache-cpython
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cpython/installs
+          key: cpython-v1-${{ runner.os }}-${{ runner.arch }}-py${{ needs.get_python_version.outputs.PYVERSION }}-${{ hashFiles('cpython/**', 'emsdk/**', 'Makefile.envs') }}
+
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.21"
@@ -218,7 +225,16 @@ jobs:
         run: |
           make -C emsdk
 
+      - name: Use cached Cpython
+        if: steps.cache-cpython.outputs.cache-hit == 'true'
+        run: |
+          # The emsdk was just installed, so its .complete stamp is newer than
+          # the restored CPYTHONLIB. Touch CPYTHONLIB so that the top-level
+          # Makefile does not try to rebuild CPython.
+          touch cpython/installs/python-*/lib/python3.*/
+
       - name: Build Cpython
+        if: steps.cache-cpython.outputs.cache-hit != 'true'
         run: |
           which ccache
 
