@@ -19,6 +19,18 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed concurrent promise rejections overwriting each other and
+  falsy rejection values being dropped in `run_sync`.
+  {pr}`6683`
+
+- {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
+  now returns a `email.message.Message` object instead of a `dict`. {pr}`6303`
+
+- {{ Fix }} Fixed failed TCP connections under `NodeSockFS` triggering an
+  unhandled promise rejection in Node.js and leaving the socket stuck in
+  `EISCONN` on retry.
+  {pr}`6670`
+
 - {{ Fix }} Fixed `uv` failing to inspect the Pyodide interpreter or a Pyodide
   virtual environment on Windows.
   {pr}`6630`
@@ -86,6 +98,11 @@ myst:
   {pr}`6555`
 
 ### JavaScript API
+
+- {{ Fix }} In Node.js, {js:func}`~pyodide.loadPackage` now fetches absolute
+  wheel URLs in a lock file directly, including those saved by
+  `micropip.freeze()`.
+  {pr}`6691`
 
 - {{ Fix }} {js:func}`~pyodide.loadPackage` now rejects with an
   `AggregateError` if one or more packages fail to load instead of only logging
@@ -155,7 +172,25 @@ myst:
   such as instances of a dataclass that defines `__call__`.
   {pr}`6589`
 
+- {{ Fix }} `ssl.SSLContext.wrap_socket()` now keeps the timeout of the socket
+  it wraps. Previously the wrapped socket lost the timeout and reads raised
+  `BlockingIOError`, so HTTPS requests made with a timeout, such as
+  `urllib.request.urlopen(url, timeout=10)`, failed with Node.js sockets.
+  {pr}`6661`
+
+- {{ Fix }} {py:func}`pyodide.code.eval_code_async` no longer disables top-level
+  `await` when `flags` is passed.
+  {pr}`6686`
+
 ### Python / JavaScript type conversions
+
+- {{ Feature }} Added {js:meth}`PyProxy.is() <pyodide.ffi.PyProxy.is>` to check
+  whether two `PyProxy` objects refer to the same Python object.
+  {pr}`6698`
+
+- {{ Breaking }} Removed the deprecated `JsProxy.as_object_map()`. Use
+  {py:meth}`JsProxy.as_py_json() <pyodide.ffi.JsProxy.as_py_json>` instead.
+  {pr}`6665`
 
 - {{ Fix }} Fixed a memory leak that could occur when a JavaScript error passed
   through Python exception-handling code.
@@ -204,6 +239,10 @@ myst:
 
 - {{ Fix }} Fixed a bug where SystemError was thrown when a JS iterator's next() returns null.
   {pr}`6635`
+
+- {{ Fix }} Calling `bind_sig()` or `as_py_json()` on non-callable `JsProxy`
+  objects (such as buffers or errors) no longer crashes the runtime.
+  {pr}`6662`
 
 ## Version 314.0.8
 

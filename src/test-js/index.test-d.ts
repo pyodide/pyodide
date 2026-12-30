@@ -100,6 +100,8 @@ async function main() {
 
   expectType<any>(px.x);
   expectType<PyProxy>(px.copy());
+  expectType<boolean>(px.is(px));
+  expectType<boolean>(px.is(null));
   expectType<void>(px.destroy({ message: "blah" }));
   expectType<void>(px.destroy({ destroyRoundtrip: false }));
   expectType<void>(px.destroy());

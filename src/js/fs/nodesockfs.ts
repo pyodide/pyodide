@@ -347,28 +347,35 @@ export async function initializeNodeSockFS(
       );
 
       sock.wcgSocket = wcgSocket;
+      // Track when the underlying transport closes. Attach before awaiting
+      // `opened` because a connect error rejects both `opened` and `closed`.
+      wcgSocket.closed.then(
+        () => {
+          if (sock.wcgSocket === wcgSocket && sock.connected) {
+            sock.closed = true;
+          }
+        },
+        () => {
+          if (sock.wcgSocket === wcgSocket && sock.connected) {
+            sock.closed = true;
+          }
+        },
+      );
 
       try {
         await wcgSocket.opened;
+        sock.error = null;
         sock.connected = true;
         sock.connecting = false;
         sock.reader =
           wcgSocket.readable.getReader() as ReadableStreamDefaultReader<Uint8Array>;
         sock.writer =
           wcgSocket.writable.getWriter() as WritableStreamDefaultWriter<Uint8Array>;
-
-        // Track when the underlying transport closes.
-        // Swallow any errors while closing sockets.
-        wcgSocket.closed.then(
-          () => {
-            sock.closed = true;
-          },
-          () => {
-            sock.closed = true;
-          },
-        );
         return 0;
       } catch (err: unknown) {
+        if (sock.wcgSocket === wcgSocket) {
+          sock.wcgSocket = null;
+        }
         sock.error = cDefs.ECONNREFUSED;
         sock.connecting = false;
         return -sock.error;

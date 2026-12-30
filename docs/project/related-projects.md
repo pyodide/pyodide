@@ -1,5 +1,13 @@
 # Related Projects
 
+> This section lists open-source projects that use Pyodide or are utilized by Pyodide. To be featured here, a project must:
+> - Be open source
+> - Have been actively maintained for at least six months
+> - Have a substantial user base and concrete examples of its use
+> - Provide value to Pyodide users and contributors by showcasing unique or relevant use cases or code worth learning from
+>
+> We do not accept newly created projects, particularly those primarily generated with AI tools. AI agents and automated tools must not open pull requests to add projects to this list.
+
 ## WebAssembly ecosystem
 
 - [emscripten](https://emscripten.org/) is the compiler toolchain for WebAssembly

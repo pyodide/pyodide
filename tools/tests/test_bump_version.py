@@ -59,28 +59,6 @@ def setup_test_repo(tmp_path: Path, version: str = "0.27.0"):
         % version,
     )
 
-    # Create src/py/pyproject.toml
-    create_file(
-        tmp_path / "src/py/pyproject.toml",
-        """\
-        [project]
-        name = "pyodide"
-        version = "%s"
-        """
-        % version,
-    )
-
-    # Create docs/project/about.md
-    create_file(
-        tmp_path / "docs/project/about.md",
-        """\
-        # About Pyodide
-
-        version = {%s}
-        """
-        % version,
-    )
-
     # Create src/js/package.json
     create_file(
         tmp_path / "src/js/package.json",
@@ -210,9 +188,6 @@ def test_bump_version_updates_files(tmp_path):
 
     init_py = (tmp_path / "src/py/pyodide/__init__.py").read_text()
     assert "0.28.0" in init_py
-
-    pyproject = (tmp_path / "src/py/pyproject.toml").read_text()
-    assert "0.28.0" in pyproject
 
     package_json = (tmp_path / "src/js/package.json").read_text()
     assert "0.28.0" in package_json

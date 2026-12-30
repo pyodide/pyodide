@@ -2,7 +2,7 @@ PYODIDE_ROOT=$(abspath .)
 
 include Makefile.envs
 
-.PHONY: check check-emcc
+.PHONY: check
 
 CC=emcc
 CXX=em++
@@ -17,7 +17,6 @@ all: \
 
 all-but-packages: \
 	check \
-	check-emcc \
 	$(CPYTHONINSTALL)/.installed-pyodide \
 	dist/pyodide.asm.mjs \
 	dist/pyodide.js \
@@ -64,10 +63,10 @@ src/core/pyodide_pre.gen.dat: src/js/generated/_pyodide.out.js src/core/pre.js s
 	echo "pyodide_js_init();" >> $@            # Then execute the function.
 
 
-# Don't use ccache here because it does not support #embed properly.
+# Don't use ccache here because older ccache versions (< 4.11) do not support #embed properly.
 # https://github.com/ccache/ccache/discussions/1366
 src/core/pyodide_pre.o: src/core/pyodide_pre.c src/core/pyodide_pre.gen.dat $(PYODIDE_EMSDK_DIR)/.complete
-	unset _EMCC_CCACHE && emcc --std=c23 -c $< -o $@
+	unset EM_COMPILER_WRAPPER && emcc --std=c23 -c $< -o $@
 
 src/core/jsverror.wasm: src/core/jsverror.wat $(PYODIDE_EMSDK_DIR)/.complete
 	$(PYODIDE_EMSDK_DIR)/upstream/bin/wasm-as $< -o $@ -all
@@ -360,9 +359,6 @@ rust:
 
 check:
 	@./tools/dependency-check.sh
-
-check-emcc: $(PYODIDE_EMSDK_DIR)/.complete
-	@python3 tools/check_ccache.py
 
 debug:
 	EXTRA_CFLAGS+=" -D DEBUG_F" \

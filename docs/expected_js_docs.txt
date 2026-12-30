@@ -131,6 +131,7 @@ js:function
   pyodide.ffi.PyMutableSequence.unshift
   pyodide.ffi.PyProxy.copy
   pyodide.ffi.PyProxy.destroy
+  pyodide.ffi.PyProxy.is
   pyodide.ffi.PyProxy.toJs
   pyodide.ffi.PyProxy.toString
   pyodide.ffi.PyProxyWithGet.asJsJson

@@ -151,9 +151,16 @@ jobs:
             /tmp/ccache
           # Make the key unique per run because actions/cache does not update
           # an existing cache on an exact hit for a fully static key
-          key: ccache-${{ hashFiles('Makefile.envs', 'emsdk/patches/*.patch') }}-${{ runner.os }}-${{ github.run_id }}
+          key: ccache-v2-${{ hashFiles('Makefile.envs', 'emsdk/patches/*.patch') }}-${{ runner.os }}-${{ github.run_id }}
           restore-keys: |
-            ccache-${{ hashFiles('Makefile.envs', 'emsdk/patches/*.patch') }}-${{ runner.os }}-
+            ccache-v2-${{ hashFiles('Makefile.envs', 'emsdk/patches/*.patch') }}-${{ runner.os }}-
+
+      - name: Cache CPython build
+        id: cache-cpython
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cpython/installs
+          key: cpython-v1-${{ runner.os }}-${{ runner.arch }}-py${{ needs.get_python_version.outputs.PYVERSION }}-${{ hashFiles('cpython/**', 'emsdk/**', 'Makefile.envs') }}
 
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
@@ -216,25 +223,23 @@ jobs:
 
       - name: Build emsdk
         run: |
-          which ccache
-
-          ccache -z
           make -C emsdk
-          ccache -s
 
-          # Set mtime for EM_CONFIG to avoid ccache cache misses
-          source pyodide_env.sh
-          touch -m -d '1 Jan 2021 12:00' "$EM_CONFIG"
+      - name: Use cached Cpython
+        if: steps.cache-cpython.outputs.cache-hit == 'true'
+        run: |
+          # The emsdk was just installed, so its .complete stamp is newer than
+          # the restored CPYTHONLIB. Touch CPYTHONLIB so that the top-level
+          # Makefile does not try to rebuild CPython.
+          touch cpython/installs/python-*/lib/python3.*/
 
       - name: Build Cpython
+        if: steps.cache-cpython.outputs.cache-hit != 'true'
         run: |
-          # This is necessary to use the ccache from emsdk
-          source pyodide_env.sh
-
           which ccache
 
           ccache -z
-          make -C cpython
+          make -C cpython -j${PYODIDE_JOBS}
           ccache -s
 
       - name: Keep the SciPy tests in the wheel
@@ -250,12 +255,6 @@ jobs:
           PYODIDE_PACKAGES: ${{ matrix.pyodide_packages }}
           PYODIDE_JOBS: ${{ env.PYODIDE_JOBS }}
         run: |
-          # This is necessary to use the ccache from emsdk
-          source pyodide_env.sh
-
-          # Set mtime for EM_CONFIG to avoid ccache cache misses
-          touch -m -d '1 Jan 2021 12:00' "$EM_CONFIG"
-
           ccache -z
           make -j$PYODIDE_JOBS
           ccache -s
@@ -299,6 +298,14 @@ jobs:
     env: *build-core-env
     defaults: *build-core-defaults
     steps: *build-core-steps
+
+  build-xbuildenv:
+    name: Build cross-build environment
+    permissions:
+      contents: read
+    uses: $/.github/workflows/build-xbuildenv.yml
+    with:
+      ref: ${{ github.sha }}
 
   test-core:
     name: Test core (${{ matrix.browser }}, ${{ matrix.shard }})
@@ -656,7 +663,6 @@ jobs:
           REDIS_HOST: 127.0.0.1
           REDIS_PORT: "6379"
         run: |
-          source pyodide_env.sh
           tools/pytest_wrapper.py \
             --verbose \
             --runtime=node-no-host \
