@@ -4,6 +4,10 @@ include Makefile.envs
 
 .PHONY: check
 
+# Delete the target of a rule if its recipe fails, so that a failed build step
+# doesn't leave behind a half-built file that looks up to date.
+.DELETE_ON_ERROR:
+
 CC=emcc
 CXX=em++
 
@@ -133,6 +137,12 @@ dist/pyodide.asm.mjs: \
 		dist/pyodide.asm.wasm main \
 		src/core/jsverror.wasm env \
 		-o dist/pyodide.asm.wasm
+   # wasm-merge succeeds even if it resolves nothing, so check that no import
+   # of the sentinel functions is left.
+	@set -o pipefail ; \
+	$(PYODIDE_EMSDK_DIR)/upstream/bin/wasm-dis -all dist/pyodide.asm.wasm \
+		| { ! grep -E '\(import "env" "(Jsv_GetError_import|JsvError_Check|Jsv_GetNoValue_import|JsvNoValue_Check)"' ; } \
+		|| { echo "ERROR: wasm-merge left sentinel imports in dist/pyodide.asm.wasm" >&2 ; exit 1 ; }
 
 	if [[ -n $${PYODIDE_SOURCEMAP+x} ]] || [[ -n $${PYODIDE_SYMBOLS+x} ]] || [[ -n $${PYODIDE_DEBUG_JS+x} ]]; then \
 		cd dist && npx prettier -w pyodide.asm.mjs ; \

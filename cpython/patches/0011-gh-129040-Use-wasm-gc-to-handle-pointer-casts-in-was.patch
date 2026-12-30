@@ -11,17 +11,14 @@ trampoline module.
 
 Backport of https://github.com/python/cpython/pull/158617 to Python
 3.14.2. The WASI build changes, the Windows project files, the
-c-analyzer ignore list, and the NEWS entry are left out.
+c-analyzer ignore list, the NEWS entry, and the tests are left out. Pyodide
+builds the test modules from an unpatched source tree, so the tests would
+never run.
 ---
  .../internal/pycore_emscripten_trampoline.h   |  70 --------
  Include/internal/pycore_object.h              |  23 +--
  Include/internal/pycore_wasm_trampoline.h     |  74 ++++++++
- Lib/test/test_capi/test_fpcast.py             |  77 ++++++++
  Makefile.pre.in                               |   8 +-
- Modules/Setup.stdlib.in                       |   2 +-
- Modules/_testcapi/fpcast.c                    | 164 ++++++++++++++++++
- Modules/_testcapi/parts.h                     |   1 +
- Modules/_testcapimodule.c                     |   3 +
  Objects/descrobject.c                         |   2 +-
  Python/emscripten_trampoline.c                |  59 -------
  Python/emscripten_trampoline_inner.c          |  38 ----
@@ -30,11 +27,9 @@ c-analyzer ignore list, and the NEWS entry are left out.
  .../wasm/emscripten/prepare_external_wasm.py  |  53 ------
  configure                                     |   5 +-
  configure.ac                                  |   5 +-
- 17 files changed, 377 insertions(+), 256 deletions(-)
+ 12 files changed, 131 insertions(+), 255 deletions(-)
  delete mode 100644 Include/internal/pycore_emscripten_trampoline.h
  create mode 100644 Include/internal/pycore_wasm_trampoline.h
- create mode 100644 Lib/test/test_capi/test_fpcast.py
- create mode 100644 Modules/_testcapi/fpcast.c
  delete mode 100644 Python/emscripten_trampoline.c
  delete mode 100644 Python/emscripten_trampoline_inner.c
  create mode 100644 Python/wasm_trampoline.c
@@ -237,89 +232,6 @@ index 0000000..1199bab
 +#endif // defined(__wasm__) && defined(PY_CALL_TRAMPOLINE)
 +
 +#endif // ndef Py_WASM_TRAMPOLINE_H
-diff --git a/Lib/test/test_capi/test_fpcast.py b/Lib/test/test_capi/test_fpcast.py
-new file mode 100644
-index 0000000..ae19ac1
---- /dev/null
-+++ b/Lib/test/test_capi/test_fpcast.py
-@@ -0,0 +1,77 @@
-+"""Tests for calling C functions through mis-cast function pointers.
-+
-+Extension modules frequently cast C functions with the wrong number of
-+arguments to PyCFunction, getter, setter or ternaryfunc. Native ABIs tolerate
-+this; on WebAssembly, call_indirect checks the signature, so CPython routes
-+these calls through a trampoline (Python/wasm_trampoline.c) that detects the
-+real signature. Calling each variant must work everywhere.
-+"""
-+import unittest
-+from test.support import check_sanitizer, import_helper, is_wasm32
-+
-+_testcapi = import_helper.import_module('_testcapi')
-+
-+
-+# Native ABIs tolerate these calls but they are implementation-defined behavior.
-+# -fsanitize=undefined correctly trips on them.
-+@unittest.skipIf(check_sanitizer(ub=True),
-+                 "calls through mis-cast function pointers are UB natively")
-+class FpcastTest(unittest.TestCase):
-+    def check_calls(self, obj, prefix):
-+        for arity in range(4):
-+            with self.subTest(kind="noargs", arity=arity):
-+                self.assertIsNone(getattr(obj, f"{prefix}noargs{arity}")())
-+            with self.subTest(kind="o", arity=arity):
-+                self.assertIsNone(getattr(obj, f"{prefix}o{arity}")(1))
-+            with self.subTest(kind="varargs", arity=arity):
-+                self.assertIsNone(getattr(obj, f"{prefix}varargs{arity}")())
-+                self.assertIsNone(getattr(obj, f"{prefix}varargs{arity}")(1, 2))
-+            with self.subTest(kind="kwargs", arity=arity):
-+                self.assertIsNone(getattr(obj, f"{prefix}kwargs{arity}")())
-+                self.assertIsNone(getattr(obj, f"{prefix}kwargs{arity}")(1, x=2))
-+
-+    def test_module_functions(self):
-+        self.check_calls(_testcapi, "fpcast_")
-+
-+    def test_methods(self):
-+        self.check_calls(_testcapi.FpcastTestType(), "")
-+
-+    def test_tp_call(self):
-+        for arity in range(4):
-+            with self.subTest(arity=arity):
-+                cls = getattr(_testcapi, f"FpcastCallable{arity}")
-+                self.assertIsNone(cls()())
-+                self.assertIsNone(cls()(1, x=2))
-+
-+    def test_getset(self):
-+        t = _testcapi.FpcastTestType()
-+        self.assertIsNone(t.getset0)
-+        self.assertIsNone(t.getset1)
-+        self.assertIsNone(t.getset2)
-+        t.getset1 = 5
-+        sentinel = object()
-+        t.getset2 = sentinel
-+        self.assertIs(_testcapi.fpcast_last_set_value(), sentinel)
-+        with self.assertRaises(AttributeError):
-+            t.getset0 = 1
-+
-+    @unittest.skipUnless(is_wasm32, "requires the wasm call trampoline")
-+    def test_unsupported_signature(self):
-+        # A function with four pointer arguments matches none of the
-+        # signatures the trampoline knows about: it must raise SystemError
-+        # rather than trap.
-+        t = _testcapi.FpcastTestType()
-+        with self.assertRaises(SystemError):
-+            _testcapi.fpcast_noargs4()
-+        with self.assertRaises(SystemError):
-+            t.noargs4()
-+        with self.assertRaises(SystemError):
-+            _testcapi.FpcastCallable4()()
-+        with self.assertRaises(SystemError):
-+            t.getset4
-+        with self.assertRaises(SystemError):
-+            t.getset4 = 1
-+
-+
-+if __name__ == "__main__":
-+    unittest.main()
 diff --git a/Makefile.pre.in b/Makefile.pre.in
 index 08ad5f4..cae0614 100644
 --- a/Makefile.pre.in
@@ -346,214 +258,6 @@ index 08ad5f4..cae0614 100644
  JIT_DEPS = \
  		$(srcdir)/Tools/jit/*.c \
  		$(srcdir)/Tools/jit/*.py \
-diff --git a/Modules/Setup.stdlib.in b/Modules/Setup.stdlib.in
-index 905ea4a..4384ac2 100644
---- a/Modules/Setup.stdlib.in
-+++ b/Modules/Setup.stdlib.in
-@@ -175,7 +175,7 @@
- @MODULE__XXTESTFUZZ_TRUE@_xxtestfuzz _xxtestfuzz/_xxtestfuzz.c _xxtestfuzz/fuzzer.c
- @MODULE__TESTBUFFER_TRUE@_testbuffer _testbuffer.c
- @MODULE__TESTINTERNALCAPI_TRUE@_testinternalcapi _testinternalcapi.c _testinternalcapi/test_lock.c _testinternalcapi/pytime.c _testinternalcapi/set.c _testinternalcapi/test_critical_sections.c _testinternalcapi/complex.c
--@MODULE__TESTCAPI_TRUE@_testcapi _testcapimodule.c _testcapi/vectorcall.c _testcapi/heaptype.c _testcapi/abstract.c _testcapi/unicode.c _testcapi/dict.c _testcapi/set.c _testcapi/list.c _testcapi/tuple.c _testcapi/getargs.c _testcapi/datetime.c _testcapi/docstring.c _testcapi/mem.c _testcapi/watchers.c _testcapi/long.c _testcapi/float.c _testcapi/complex.c _testcapi/numbers.c _testcapi/structmember.c _testcapi/exceptions.c _testcapi/code.c _testcapi/buffer.c _testcapi/pyatomic.c _testcapi/run.c _testcapi/file.c _testcapi/codec.c _testcapi/immortal.c _testcapi/gc.c _testcapi/hash.c _testcapi/time.c _testcapi/bytes.c _testcapi/object.c _testcapi/monitoring.c _testcapi/config.c _testcapi/import.c _testcapi/frame.c _testcapi/type.c _testcapi/function.c
-+@MODULE__TESTCAPI_TRUE@_testcapi _testcapimodule.c _testcapi/vectorcall.c _testcapi/heaptype.c _testcapi/abstract.c _testcapi/unicode.c _testcapi/dict.c _testcapi/set.c _testcapi/list.c _testcapi/tuple.c _testcapi/getargs.c _testcapi/datetime.c _testcapi/docstring.c _testcapi/mem.c _testcapi/watchers.c _testcapi/long.c _testcapi/float.c _testcapi/complex.c _testcapi/numbers.c _testcapi/structmember.c _testcapi/exceptions.c _testcapi/code.c _testcapi/buffer.c _testcapi/pyatomic.c _testcapi/run.c _testcapi/file.c _testcapi/codec.c _testcapi/immortal.c _testcapi/gc.c _testcapi/hash.c _testcapi/time.c _testcapi/bytes.c _testcapi/object.c _testcapi/monitoring.c _testcapi/config.c _testcapi/import.c _testcapi/frame.c _testcapi/type.c _testcapi/function.c _testcapi/fpcast.c
- @MODULE__TESTLIMITEDCAPI_TRUE@_testlimitedcapi _testlimitedcapi.c _testlimitedcapi/abstract.c _testlimitedcapi/bytearray.c _testlimitedcapi/bytes.c _testlimitedcapi/codec.c _testlimitedcapi/complex.c _testlimitedcapi/dict.c _testlimitedcapi/eval.c _testlimitedcapi/float.c _testlimitedcapi/heaptype_relative.c _testlimitedcapi/import.c _testlimitedcapi/list.c _testlimitedcapi/long.c _testlimitedcapi/object.c _testlimitedcapi/pyos.c _testlimitedcapi/set.c _testlimitedcapi/sys.c _testlimitedcapi/tuple.c _testlimitedcapi/unicode.c _testlimitedcapi/vectorcall_limited.c _testlimitedcapi/version.c _testlimitedcapi/file.c
- @MODULE__TESTCLINIC_TRUE@_testclinic _testclinic.c
- @MODULE__TESTCLINIC_LIMITED_TRUE@_testclinic_limited _testclinic_limited.c
-diff --git a/Modules/_testcapi/fpcast.c b/Modules/_testcapi/fpcast.c
-new file mode 100644
-index 0000000..ed6e2d3
---- /dev/null
-+++ b/Modules/_testcapi/fpcast.c
-@@ -0,0 +1,164 @@
-+/*
-+ * Tests for Python/wasm_trampoline.c
-+ *
-+ * Third party extensions frequently cast functions with the "wrong" number of
-+ * arguments to PyCFunction, getter, setter or ternaryfunc. On native targets
-+ * this works by accident. On WebAssembly, call_indirect checks the signature
-+ * and traps, so CPython routes these calls through a trampoline that detects
-+ * the real signature.
-+ */
-+
-+#include "parts.h"
-+
-+static PyObject *
-+zero(void)
-+{
-+    Py_RETURN_NONE;
-+}
-+
-+static PyObject *
-+one(PyObject *self)
-+{
-+    Py_RETURN_NONE;
-+}
-+
-+static PyObject *
-+two(PyObject *self, PyObject *args)
-+{
-+    Py_RETURN_NONE;
-+}
-+
-+static PyObject *
-+three(PyObject *self, PyObject *args, PyObject *kwargs)
-+{
-+    Py_RETURN_NONE;
-+}
-+
-+// Using this as a handler should raise a SystemError.
-+static PyObject *
-+four(PyObject *self, PyObject *a, PyObject *b, PyObject *c)
-+{
-+    Py_RETURN_NONE;
-+}
-+
-+static int
-+set_two(PyObject *self, PyObject *value)
-+{
-+    return 0;
-+}
-+
-+static PyObject *last_set_value = NULL;
-+
-+static int
-+set_three(PyObject *self, PyObject *value, void *closure)
-+{
-+    Py_XSETREF(last_set_value, Py_XNewRef(value));
-+    return 0;
-+}
-+
-+static PyObject *
-+get_last_set_value(PyObject *self, PyObject *Py_UNUSED(args))
-+{
-+    if (last_set_value == NULL) {
-+        Py_RETURN_NONE;
-+    }
-+    return Py_NewRef(last_set_value);
-+}
-+
-+#define FPCAST_METHODS(prefix)                                              \
-+    {prefix "noargs0", _PyCFunction_CAST(zero), METH_NOARGS},               \
-+    {prefix "noargs1", _PyCFunction_CAST(one), METH_NOARGS},                \
-+    {prefix "noargs2", _PyCFunction_CAST(two), METH_NOARGS},                \
-+    {prefix "noargs3", _PyCFunction_CAST(three), METH_NOARGS},              \
-+    {prefix "noargs4", _PyCFunction_CAST(four), METH_NOARGS},               \
-+                                                                            \
-+    {prefix "o0", _PyCFunction_CAST(zero), METH_O},                         \
-+    {prefix "o1", _PyCFunction_CAST(one), METH_O},                          \
-+    {prefix "o2", _PyCFunction_CAST(two), METH_O},                          \
-+    {prefix "o3", _PyCFunction_CAST(three), METH_O},                        \
-+                                                                            \
-+    {prefix "varargs0", _PyCFunction_CAST(zero), METH_VARARGS},             \
-+    {prefix "varargs1", _PyCFunction_CAST(one), METH_VARARGS},              \
-+    {prefix "varargs2", _PyCFunction_CAST(two), METH_VARARGS},              \
-+    {prefix "varargs3", _PyCFunction_CAST(three), METH_VARARGS},            \
-+                                                                            \
-+    {prefix "kwargs0", _PyCFunction_CAST(zero),                             \
-+     METH_VARARGS | METH_KEYWORDS},                                         \
-+    {prefix "kwargs1", _PyCFunction_CAST(one),                              \
-+     METH_VARARGS | METH_KEYWORDS},                                         \
-+    {prefix "kwargs2", _PyCFunction_CAST(two),                              \
-+     METH_VARARGS | METH_KEYWORDS},                                         \
-+    {prefix "kwargs3", _PyCFunction_CAST(three),                            \
-+     METH_VARARGS | METH_KEYWORDS}
-+
-+static PyMethodDef test_methods[] = {
-+    FPCAST_METHODS("fpcast_"),
-+    {"fpcast_last_set_value", get_last_set_value, METH_NOARGS},
-+    {NULL},
-+};
-+
-+static PyMethodDef type_methods[] = {
-+    FPCAST_METHODS(""),
-+    {NULL},
-+};
-+
-+static PyGetSetDef type_getset[] = {
-+    {"getset0", .get = _Py_FUNC_CAST(getter, zero)},
-+    {"getset1", .get = _Py_FUNC_CAST(getter, one),
-+                .set = _Py_FUNC_CAST(setter, set_two)},
-+    {"getset2", .get = _Py_FUNC_CAST(getter, two),
-+                .set = _Py_FUNC_CAST(setter, set_three)},
-+    {"getset4", .get = _Py_FUNC_CAST(getter, four),
-+                .set = _Py_FUNC_CAST(setter, four)},
-+    {NULL},
-+};
-+
-+static PyTypeObject FpcastTestType = {
-+    PyVarObject_HEAD_INIT(NULL, 0)
-+    .tp_name = "_testcapi.FpcastTestType",
-+    .tp_basicsize = sizeof(PyObject),
-+    .tp_flags = Py_TPFLAGS_DEFAULT,
-+    .tp_methods = type_methods,
-+    .tp_getset = type_getset,
-+    .tp_new = PyType_GenericNew,
-+};
-+
-+#define CALLABLE_TYPE(N, FUNC)                                  \
-+    static PyTypeObject FpcastCallable##N = {                   \
-+        PyVarObject_HEAD_INIT(NULL, 0)                          \
-+        .tp_name = "_testcapi.FpcastCallable" #N,               \
-+        .tp_basicsize = sizeof(PyObject),                       \
-+        .tp_flags = Py_TPFLAGS_DEFAULT,                         \
-+        .tp_call = _Py_FUNC_CAST(ternaryfunc, FUNC),            \
-+        .tp_new = PyType_GenericNew,                            \
-+    };
-+
-+CALLABLE_TYPE(0, zero)
-+CALLABLE_TYPE(1, one)
-+CALLABLE_TYPE(2, two)
-+CALLABLE_TYPE(3, three)
-+CALLABLE_TYPE(4, four)
-+
-+#undef CALLABLE_TYPE
-+
-+int
-+_PyTestCapi_Init_Fpcast(PyObject *mod)
-+{
-+    if (PyModule_AddFunctions(mod, test_methods) < 0) {
-+        return -1;
-+    }
-+    PyTypeObject *types[] = {
-+        &FpcastTestType,
-+        &FpcastCallable0,
-+        &FpcastCallable1,
-+        &FpcastCallable2,
-+        &FpcastCallable3,
-+        &FpcastCallable4,
-+    };
-+    for (size_t i = 0; i < Py_ARRAY_LENGTH(types); i++) {
-+        if (PyModule_AddType(mod, types[i]) < 0) {
-+            return -1;
-+        }
-+    }
-+    return 0;
-+}
-diff --git a/Modules/_testcapi/parts.h b/Modules/_testcapi/parts.h
-index af64001..8b79ac5 100644
---- a/Modules/_testcapi/parts.h
-+++ b/Modules/_testcapi/parts.h
-@@ -65,5 +65,6 @@ int _PyTestCapi_Init_Import(PyObject *mod);
- int _PyTestCapi_Init_Frame(PyObject *mod);
- int _PyTestCapi_Init_Type(PyObject *mod);
- int _PyTestCapi_Init_Function(PyObject *mod);
-+int _PyTestCapi_Init_Fpcast(PyObject *mod);
- 
- #endif // Py_TESTCAPI_PARTS_H
-diff --git a/Modules/_testcapimodule.c b/Modules/_testcapimodule.c
-index 228fe4e..9189421 100644
---- a/Modules/_testcapimodule.c
-+++ b/Modules/_testcapimodule.c
-@@ -3491,6 +3491,9 @@ PyInit__testcapi(void)
-     if (_PyTestCapi_Init_Function(m) < 0) {
-         return NULL;
-     }
-+    if (_PyTestCapi_Init_Fpcast(m) < 0) {
-+        return NULL;
-+    }
- 
-     PyState_AddModule(m, &_testcapimodule);
-     return m;
 diff --git a/Objects/descrobject.c b/Objects/descrobject.c
 index 10c465b..7033688 100644
 --- a/Objects/descrobject.c

@@ -1,5 +1,5 @@
 From a52dafa03e5fea7dab09a1eafd5a875b6ff17d78 Mon Sep 17 00:00:00 2001
-Subject: [PATCH 12/12] Backport WebAssembly trashcan nesting limit
+Subject: [PATCH 10/11] Backport WebAssembly trashcan nesting limit
 
 Backport of CPython gh-163314 to Python 3.14.2.
 Adapted to _Py_Dealloc and the available regression tests.
