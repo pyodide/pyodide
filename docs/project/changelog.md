@@ -60,7 +60,7 @@ myst:
   less than 18.6 because of a WebKit bug. Pyodide now requires a JavaScript
   runtime that supports WebAssembly GC: the fallbacks for runtimes without it
   are removed, including the JavaScript call trampoline in CPython.
-  {pr}`6465` {pr}`6637` {pr}`6658` {pr}`6707`
+  {pr}`6465` {pr}`6637` {pr}`6658` {pr}`6706` {pr}`6707`
 
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the
