@@ -55,9 +55,9 @@ myst:
   affects loops made by `asyncio.new_event_loop()` and `asyncio.Runner`.
   {pr}`6633`
 
-- {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
-  119, Safari 17.4, and Node.js 22.3.
-  {pr}`6465` {pr}`6637` {pr}`6658`
+- {{ Breaking }} The minimum supported runtimes are now Firefox 131, Chrome
+  119, Safari 18.4, and Node.js 22.3.
+  {pr}`6465` {pr}`6637` {pr}`6658` {pr}`6707`
 
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the

@@ -52,9 +52,9 @@ Pyodide requires at least the following browser versions:
 
 | Browser | Version | Release date    |
 | ------- | ------- | --------------- |
-| Firefox | 124     | 19 March 2024   |
+| Firefox | 131     | 1 October 2024  |
 | Chrome  | 119     | 31 October 2023 |
-| Safari  | 17.4    | 5 March 2024    |
+| Safari  | 18.4    | 31 March 2025   |
 
 ## Web Workers
 
