@@ -353,7 +353,7 @@ async def test_event_listener_kwargs_forwarding(selenium):
     assert not hasattr(added_opts, "options")
 
     remove_event_listener(x, "click", foo)
-    assert x.removed[0].options is None
+    assert x.removed[0].options.capture is False
 
     add_event_listener(x, "click", foo, capture=True)
     assert x.added[1].options.capture is True

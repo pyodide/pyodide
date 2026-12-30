@@ -99,12 +99,14 @@ def add_event_listener(
     proxy = create_proxy(callback)
     # Use weakref so the proxy can be freed if DOM element is removed.
     weak_proxy = proxy.to_weakref()
-    if once:
-        kwargs["once"] = True
-    if capture:
-        kwargs["capture"] = True
     try:
-        elt.addEventListener(event, cast(Callable[[Any], None], proxy), **kwargs)
+        elt.addEventListener(
+            event,
+            cast(Callable[[Any], None], proxy),
+            once=once,
+            capture=capture,
+            **kwargs,
+        )
     except BaseException:
         proxy.destroy()
         raise
@@ -144,9 +146,9 @@ def remove_event_listener(
     proxy = EVENT_LISTENERS.pop((elt.js_id, event, listener, bool(capture))).deref()
     if proxy is None:
         return
-    if capture:
-        kwargs["capture"] = True
-    elt.removeEventListener(event, cast(Callable[[Any], None], proxy), **kwargs)
+    elt.removeEventListener(
+        event, cast(Callable[[Any], None], proxy), capture=capture, **kwargs
+    )
     proxy.destroy()
 
 
