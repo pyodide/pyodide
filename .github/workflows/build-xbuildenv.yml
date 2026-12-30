@@ -111,8 +111,10 @@ jobs:
           python tools/create_xbuildenv.py .
           if [[ "$MATRIX_BUILD_TYPE" == "debug" ]]; then
             tar cjf xbuildenv-debug.tar.bz2 ./xbuildenv/
+            tar czf xbuildenv-debug.tar.gz ./xbuildenv/
           else
             tar cjf xbuildenv.tar.bz2 ./xbuildenv/
+            tar czf xbuildenv.tar.gz ./xbuildenv/
           fi
 
       - name: Upload cross-build environment
@@ -121,5 +123,6 @@ jobs:
           name: cross-build-env${{ matrix.build_type == 'debug' && '-debug' || '' }}
           path: |
             xbuildenv*.tar.bz2
+            xbuildenv*.tar.gz
           if-no-files-found: error
           retention-days: 1
