@@ -19,6 +19,9 @@ myst:
 
 ### General
 
+- {{ Update }} Documented the `locals` scoping behavior of `runPython` and
+  `runPythonAsync`. {pr}`6711`
+
 - {{ Fix }} Fixed concurrent promise rejections overwriting each other and
   falsy rejection values being dropped in `run_sync`.
   {pr}`6683`
