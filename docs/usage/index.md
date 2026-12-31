@@ -56,6 +56,10 @@ Pyodide requires at least the following browser versions:
 | Chrome  | 119     | 31 October 2023 |
 | Safari  | 18.4    | 31 March 2025   |
 
+Pyodide is also broken on iOS versions less than 18.6. These versions have a
+[WebKit bug](https://bugs.webkit.org/show_bug.cgi?id=293113) that breaks the
+WebAssembly GC type checks that Pyodide relies on.
+
 ## Web Workers
 
 By default, WebAssembly runs in the main browser thread, and it can make UI

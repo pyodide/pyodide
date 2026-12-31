@@ -2,7 +2,7 @@ From 520528d361f19e38254a3c38a72a477e20947984 Mon Sep 17 00:00:00 2001
 From: "Miss Islington (bot)"
  <31488909+miss-islington@users.noreply.github.com>
 Date: Sun, 13 Sep 2026 16:01:59 -0700
-Subject: [PATCH 11/11] gh-156762: Fix tp_clear slot signature for
+Subject: [PATCH 09/11] gh-156762: Fix tp_clear slot signature for
  operator.methodcaller()
 
 methodcaller_clear() returned void while the tp_clear slot is called as

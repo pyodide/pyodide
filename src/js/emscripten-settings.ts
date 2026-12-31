@@ -5,7 +5,6 @@ import { initializeNativeFS } from "./nativefs";
 import { initializeOPFS } from "./fs/opfs";
 import { loadBinaryFile, getBinaryResponse } from "./compat";
 import { API, PreRunFunc, type PyodideModule, type FSType } from "./types";
-import { getJsvErrorImport } from "generated/jsverror";
 import { RUNTIME_ENV } from "./environments";
 
 /**
@@ -213,18 +212,14 @@ function getInstantiateWasmFunc(
   // @ts-ignore
   if (DISABLE_INSTANTIATE_WASM) {
     // Some build configurations don't work with instantiate-wasm.
-    // This will be broken because of the lack of initialization for JsvError stuff.
-    // TODO: Fix this...
     return;
   }
   const { binary, response } = getBinaryResponse(indexURL + "pyodide.asm.wasm");
-  // The read starts now, but Emscripten calls the hook below later, and the
-  // hook awaits jsvErrorImportPromise before it awaits these. If the read fails
-  // before we await or handle the promise, Node would immediately abort the process.
-  // Mark them as handled now to prevent that.
+  // The read starts now, but Emscripten calls the hook below later. If the read
+  // fails before we await or handle the promise, Node would immediately abort
+  // the process. Mark them as handled now to prevent that.
   binary?.catch(() => {});
   response?.catch(() => {});
-  const jsvErrorImportPromise = getJsvErrorImport();
   return function (
     imports: { [key: string]: { [key: string]: any } },
     successCallback: (
@@ -234,16 +229,6 @@ function getInstantiateWasmFunc(
   ) {
     (async function () {
       try {
-        const {
-          Jsv_GetError_import,
-          JsvError_Check,
-          Jsv_GetNoValue_import,
-          JsvNoValue_Check,
-        } = await jsvErrorImportPromise;
-        imports.env.Jsv_GetError_import = Jsv_GetError_import;
-        imports.env.JsvError_Check = JsvError_Check;
-        imports.env.Jsv_GetNoValue_import = Jsv_GetNoValue_import;
-        imports.env.JsvNoValue_Check = JsvNoValue_Check;
         let res: WebAssembly.WebAssemblyInstantiatedSource;
         if (response) {
           res = await WebAssembly.instantiateStreaming(response, imports);
