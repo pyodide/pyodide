@@ -149,11 +149,11 @@ myst:
   {pr}`6636`
 
 - {{ Performance }} Shared libraries inside a package are no longer all
-  compiled while the package is installing. By default only libraries of 8MiB
-  or more, which Chromium refuses to compile synchronously on the main thread,
-  are compiled during installation; the rest are compiled when they are first
-  imported. This makes {js:func}`pyodide.loadPackage` faster and avoids
-  compiling libraries that are never imported. The threshold can be configured
+  loaded while the package is installing. By default only libraries of 8MiB or
+  more, which Chromium refuses to compile synchronously on the main thread, are
+  loaded during installation; the rest are loaded when they are first imported.
+  This makes {js:func}`pyodide.loadPackage` faster and avoids loading libraries
+  that are never imported. The threshold can be configured
   with the `sharedLibraryPreloadThreshold` option of
   {js:func}`~exports.loadPyodide`; pass `0` to get the previous behavior.
   {pr}`6422`

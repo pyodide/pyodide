@@ -20,7 +20,7 @@ export class DynlibLoader {
   }
 
   /**
-   * Compile and load a dynamic library.
+   * Load a dynamic library.
    *
    * @param lib The file system path to the library.
    * @private
@@ -82,8 +82,8 @@ export class DynlibLoader {
   }
 
   /**
-   * Precompile the shared libraries of a package that are too large to be compiled
-   * inside dlopen.
+   * Load the shared libraries of a package that are too large to be loaded
+   * synchronously inside dlopen.
    *
    * @param dynlibPaths The list of dynamic libraries inside a package
    * @private
@@ -100,7 +100,7 @@ export class DynlibLoader {
 }
 
 /**
- * Whether a shared library has to be compiled before its package finishes
+ * Whether a shared library has to be loaded before its package finishes
  * installing.
  *
  * @param size The size of the library in bytes.

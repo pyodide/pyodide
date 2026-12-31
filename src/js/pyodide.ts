@@ -177,14 +177,14 @@ export interface PyodideConfig {
 
   /**
    * The size in bytes at or above which a shared library (``.so`` file) inside
-   * a package is compiled while the package is being installed.
+   * a package is loaded while the package is being installed.
    *
    * This exists because on the main thread, browsers limit the size of WASM
    * modules that can be compiled synchronously. Historically this limit was
    * 4KiB in Chrome, but now it is 8MiB.
    *
-   * Set to ``0`` to compile every shared library at install time, or to
-   * ``Infinity`` to never compile them at install time (for instance, in
+   * Set to ``0`` to load every shared library at install time, or to
+   * ``Infinity`` to never load them at install time (for instance, in
    * runtimes without a synchronous compilation limit).
    *
    * Default: ``8 * 1024 * 1024`` (8MiB)

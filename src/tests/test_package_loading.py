@@ -419,7 +419,7 @@ def test_load_bad_so_file(selenium_standalone_refresh):
 @pytest.mark.requires_dynamic_linking
 def test_import_bad_so_file(selenium_standalone_refresh):
     selenium = selenium_standalone_refresh
-    # A shared library compiled on demand is only rejected once the import
+    # A shared library loaded on demand is only rejected once the import
     # machinery dlopen()s it, so the linker error surfaces as an ImportError
     # rather than through loadPackage. A plain `.so` is one of the extension
     # suffixes CPython recognizes, which avoids hardcoding the platform tag.
@@ -448,12 +448,12 @@ def _install_dummy_nonpure_js(request_url: str, wheel_name: str) -> str:
         await pyodide._api.install(
             data, "{wheel_name}", pyodide._api.sitepackages,
         );
-        const isCompiled = () => Object.keys(
+        const isLoaded = () => Object.keys(
             pyodide._module.LDSO.loadedLibsByName,
         ).some((name) => name.includes("dummy_nonpure"));
-        const beforeImport = isCompiled();
+        const beforeImport = isLoaded();
         pyodide.runPython("import dummy_nonpure");
-        return [beforeImport, isCompiled()];
+        return [beforeImport, isLoaded()];
     """
 
 
@@ -480,8 +480,8 @@ def test_shared_library_loading_on_demand(
         _install_dummy_nonpure_js(request_url, wheel_name)
     )
 
-    assert not before_import, "small shared library should not be compiled at install"
-    assert after_import, "importing should compile the shared library"
+    assert not before_import, "small shared library should not be loaded at install"
+    assert after_import, "importing should load the shared library"
 
 
 @pytest.mark.requires_dynamic_linking
@@ -496,7 +496,7 @@ def test_shared_library_loading_eager(selenium_standalone_noload, dummy_nonpure_
         _install_dummy_nonpure_js(request_url, wheel_name)
     )
 
-    assert before_import, "eager loading should compile the shared library at install"
+    assert before_import, "eager loading should load the shared library at install"
     assert after_import
 
 
