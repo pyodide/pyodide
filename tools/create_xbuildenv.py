@@ -1,6 +1,7 @@
 import argparse
 import json
 import logging
+import os
 import shutil
 import sys
 import zipfile
@@ -226,6 +227,88 @@ def _copy_emcc_patches(pyodide_root: Path, xbuildenv_root: Path):
     shutil.copytree(pyodide_root / "emsdk/patches", xbuildenv_root / "emsdk/patches")
 
 
+def _summarize(
+    xbuildenv_path: Path,
+    unisolated_packages: dict[str, str],
+    python_version: str,
+    emscripten_version: str,
+) -> str:
+    """Describe the cross-build environment in Markdown.
+
+    CI shows this as the job summary, and the nightly cross-build environments
+    repository uses it as release notes.
+    """
+    lines = [
+        "## Environment",
+        "",
+        "| Property | Value |",
+        "| --- | --- |",
+        f"| Python version | `{python_version}` |",
+        f"| Emscripten version | `{emscripten_version}` |",
+        "",
+    ]
+
+    if unisolated_packages:
+        lines += [
+            "## Cross-build environment packages",
+            "",
+            "Packages available for linking during cross-compilation.",
+            "",
+            "| Package | Version |",
+            "| --- | --- |",
+        ]
+        for name, version in sorted(
+            unisolated_packages.items(), key=lambda item: item[0].lower()
+        ):
+            lines.append(f"| {name} | `{version}` |")
+        lines.append("")
+
+    lockfile = xbuildenv_path / "pyodide-root" / "dist" / "pyodide-lock.json"
+    packages = []
+    if lockfile.exists():
+        packages = sorted(
+            json.loads(lockfile.read_text())["packages"].values(),
+            key=lambda package: package["name"].lower(),
+        )
+    for title, column, is_library in (
+        ("## Pyodide runtime packages", "Package", False),
+        ("## Pyodide runtime shared libraries", "Library", True),
+    ):
+        selected = [
+            package
+            for package in packages
+            if (package.get("package_type") == "shared_library") == is_library
+        ]
+        if selected:
+            lines += [
+                title,
+                "",
+                f"| {column} | Version | SHA-256 |",
+                "| --- | --- | --- |",
+            ]
+            for package in selected:
+                lines.append(
+                    f"| {package['name']} | `{package.get('version', '')}` "
+                    f"| `{package.get('sha256', '')}` |"
+                )
+            lines.append("")
+
+    static_libs = sorted(
+        (
+            path.name.removeprefix("lib").removesuffix(".a")
+            for path in xbuildenv_path.rglob("*.a")
+        ),
+        key=str.lower,
+    )
+    if static_libs:
+        lines += ["## Static libraries", "", "| Library |", "| --- |"]
+        for lib in static_libs:
+            lines.append(f"| {lib} |")
+        lines.append("")
+
+    return "\n".join(lines)
+
+
 def create(
     path: str | Path,
     pyodide_root: Path,
@@ -286,6 +369,16 @@ def main():
     create(args.path, pyodide_root=root, skip_missing_files=args.skip_missing_files)
 
     print(f"Pyodide cross-build environment created at {args.path}")
+
+    if step_summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+        summary = _summarize(
+            Path(args.path) / "xbuildenv",
+            get_unisolated_packages(),
+            python_version=get_build_flag("PYVERSION"),
+            emscripten_version=get_build_flag("PYODIDE_EMSCRIPTEN_VERSION"),
+        )
+        with open(step_summary, "a") as f:
+            f.write(summary)
 
 
 if __name__ == "__main__":

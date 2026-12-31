@@ -10,6 +10,11 @@ on:
         description: "The branch, tag, or commit to build"
         default: "main"
         required: false
+      python-version:
+        type: string
+        description: "The host Python version to build with. Defaults to the version in Makefile.envs of the ref"
+        default: ""
+        required: false
 
 permissions: {}
 
@@ -42,7 +47,7 @@ jobs:
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: ${{ steps.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
+          python-version: ${{ inputs.python-version || steps.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -109,6 +114,11 @@ jobs:
           MATRIX_BUILD_TYPE: ${{ matrix.build_type }}
         run: |
           python tools/create_xbuildenv.py .
+          # create_xbuildenv.py writes the job summary. The nightly cross-build
+          # environments repository uses a copy of it as release notes.
+          if [[ -s "$GITHUB_STEP_SUMMARY" ]]; then
+            cp "$GITHUB_STEP_SUMMARY" xbuildenv-summary.md
+          fi
           if [[ "$MATRIX_BUILD_TYPE" == "debug" ]]; then
             tar cjf xbuildenv-debug.tar.bz2 ./xbuildenv/
             tar czf xbuildenv-debug.tar.gz ./xbuildenv/
@@ -124,5 +134,6 @@ jobs:
           path: |
             xbuildenv*.tar.bz2
             xbuildenv*.tar.gz
+            xbuildenv-summary.md
           if-no-files-found: error
           retention-days: 1
