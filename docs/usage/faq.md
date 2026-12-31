@@ -47,6 +47,12 @@ pyodide.runPython(
 my_namespace.get("z"); // ==> 4
 ```
 
+Avoid using the `locals` option unless you specifically need Python `eval`
+local-scope semantics, such as when executing a class body. The `locals`
+mapping is passed to Python's `eval`, so functions defined in `locals` cannot
+see other names in `locals`. Use the `globals` option for normal code that
+needs helper functions and variables in the same namespace.
+
 ## How to detect that code is run with Pyodide?
 
 **At run time**, you can check if Python is built with Emscripten (which is the

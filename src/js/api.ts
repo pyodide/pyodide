@@ -246,7 +246,9 @@ export class PyodideAPI_ {
    * @param options.globals An optional Python dictionary to use as the globals.
    *        Defaults to :js:attr:`pyodide.globals`.
    * @param options.locals An optional Python dictionary to use as the locals.
-   *        Defaults to the same as ``globals``.
+   *        Defaults to the same as ``globals``. It follows Python ``eval`` local
+   *        scope rules, so functions defined there cannot see other names in
+   *        ``locals``. Prefer ``globals`` for normal code.
    * @param options.filename An optional string to use as the file name.
    *        Defaults to ``"<exec>"``. If a custom file name is given, the
    *        traceback for any exception that is thrown will show source lines
@@ -318,7 +320,9 @@ export class PyodideAPI_ {
    * @param options.globals An optional Python dictionary to use as the globals.
    * Defaults to :js:attr:`pyodide.globals`.
    * @param options.locals An optional Python dictionary to use as the locals.
-   *        Defaults to the same as ``globals``.
+   *        Defaults to the same as ``globals``. It follows Python ``eval`` local
+   *        scope rules, so functions defined there cannot see other names in
+   *        ``locals``. Prefer ``globals`` for normal code.
    * @param options.filename An optional string to use as the file name.
    *        Defaults to ``"<exec>"``. If a custom file name is given, the
    *        traceback for any exception that is thrown will show source lines
