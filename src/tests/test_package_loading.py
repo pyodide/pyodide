@@ -419,6 +419,7 @@ def test_load_bad_so_file(selenium_standalone_refresh):
 @pytest.mark.requires_dynamic_linking
 def test_import_bad_so_file(selenium_standalone_refresh):
     selenium = selenium_standalone_refresh
+
     # A shared library loaded on demand is only rejected once the import
     # machinery dlopen()s it, so the linker error surfaces as an ImportError
     # rather than through loadPackage.
