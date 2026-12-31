@@ -55,9 +55,12 @@ myst:
   affects loops made by `asyncio.new_event_loop()` and `asyncio.Runner`.
   {pr}`6633`
 
-- {{ Breaking }} The minimum supported runtimes are now Firefox 124, Chrome
-  119, Safari 17.4, and Node.js 22.3.
-  {pr}`6465` {pr}`6637` {pr}`6658`
+- {{ Breaking }} The minimum supported runtimes are now Firefox 131, Chrome
+  132, Safari 18.4, and Node.js 22.3. Pyodide is also broken on iOS versions
+  less than 18.6 because of a WebKit bug. Pyodide now requires a JavaScript
+  runtime that supports WebAssembly GC: the fallbacks for runtimes without it
+  are removed, including the JavaScript call trampoline in CPython.
+  {pr}`6465` {pr}`6637` {pr}`6658` {pr}`6706` {pr}`6707` {pr}`6708`
 
 - {{ Enhancement }} If JSPI is used and stack switching is not possible, instead
   of a fatal error, Pyodide will raise a `JsException` wrapping the
@@ -96,6 +99,11 @@ myst:
   messages printed by `loadPackage`) raised `OSError: [Errno 29] I/O error`.
   In this case, stdin is now treated as empty and reading from it returns EOF.
   {pr}`6555`
+
+- {{ Breaking }} `pyodide.js` now is a wrapper around `pyodide.mjs`. We
+  encourage users who still include `pyodide.js` to switch to  using
+  `pyodide.mjs` directly if possible.
+  {pr}`6684`
 
 ### JavaScript API
 

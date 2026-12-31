@@ -4,6 +4,10 @@ include Makefile.envs
 
 .PHONY: check
 
+# Delete the target of a rule if its recipe fails, so that a failed build step
+# doesn't leave behind a half-built file that looks up to date.
+.DELETE_ON_ERROR:
+
 CC=emcc
 CXX=em++
 
@@ -112,6 +116,8 @@ $(CPYTHONINSTALL)/.installed-pyodide: $(CPYTHONINSTALL)/include/pyodide/.install
 
 dist/pyodide.asm.mjs: \
 	src/core/main.o  \
+	src/core/jsverror.wasm \
+	src/core/libjsverror.js \
 	$(wildcard src/py/lib/*.py) \
 	$(CPYTHONLIB) \
 	$(CPYTHONINSTALL)/.installed-pyodide \
@@ -122,6 +128,21 @@ dist/pyodide.asm.mjs: \
    # For unknown reason, a side module cannot see symbols when libGL is linked to it.
 	embuilder build libgl
 	$(CXX) -o dist/pyodide.asm.mjs -lpyodide src/core/main.o $(MAIN_MODULE_LDFLAGS)
+
+   # Merge jsverror.wasm into the main module. The main module imports the
+   # sentinel functions from "env", so we call jsverror.wasm "env" and then
+   # wasm-merge resolves these imports to the functions in jsverror.wasm.
+   # wasm-merge drops the name section unless we pass -g.
+	$(PYODIDE_EMSDK_DIR)/upstream/bin/wasm-merge -all $(if $(filter-out -g0,$(DBGFLAGS)),-g) \
+		dist/pyodide.asm.wasm main \
+		src/core/jsverror.wasm env \
+		-o dist/pyodide.asm.wasm
+   # wasm-merge succeeds even if it resolves nothing, so check that no import
+   # of the sentinel functions is left.
+	@set -o pipefail ; \
+	$(PYODIDE_EMSDK_DIR)/upstream/bin/wasm-dis -all dist/pyodide.asm.wasm \
+		| { ! grep -E '\(import "env" "(Jsv_GetError_import|JsvError_Check|Jsv_GetNoValue_import|JsvNoValue_Check)"' ; } \
+		|| { echo "ERROR: wasm-merge left sentinel imports in dist/pyodide.asm.wasm" >&2 ; exit 1 ; }
 
 	if [[ -n $${PYODIDE_SOURCEMAP+x} ]] || [[ -n $${PYODIDE_SYMBOLS+x} ]] || [[ -n $${PYODIDE_DEBUG_JS+x} ]]; then \
 		cd dist && npx prettier -w pyodide.asm.mjs ; \
@@ -167,9 +188,7 @@ dist/pyodide.js:                             \
 		src/js/compat.ts                     \
 		src/js/emscripten-settings.ts        \
 		src/js/version.ts                    \
-		src/js/fs/opfs.ts                    \
-		src/core/jsverror.ts                 \
-		src/core/jsverror.wasm
+		src/js/fs/opfs.ts
 	cd src/js && npm run build
 
 src/core/stack_switching/stack_switching.out.js: src/core/stack_switching/*.mjs node_modules/.installed

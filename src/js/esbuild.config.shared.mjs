@@ -10,9 +10,7 @@ const DEBUG = !!process.env.PYODIDE_DEBUG_JS;
 // https://emscripten.org/docs/api_reference/module.html?highlight=instantiatewasm#Module.instantiateWasm
 //
 // But this isn't apparently true anymore with sanitizers, only with
-// `-gseparate-dwarf`. I think builds with DISABLE_INSTANTIATE_WASM are broken
-// anyways...
-// TODO: Fix.
+// `-gseparate-dwarf`.
 const DISABLE_INSTANTIATE_WASM = !!process.env.PYODIDE_SOURCEMAP;
 
 const __dirname = import.meta.dirname;
@@ -79,10 +77,13 @@ export const config = ({
   format,
   name: globalName,
   extraDefines,
-  loader,
 }) => ({
   entryPoints: [join(__dirname, input + ".ts")],
   outfile: dest(output),
+  external: [
+    // pyodide.js imports pyodide.mjs at runtime, see pyodide.umd.ts
+    "./pyodide.mjs",
+  ],
   define: { ...DEFINES, ...Object.fromEntries(toDefines(extraDefines ?? {})) },
   minify: !DEBUG,
   keepNames: true,
@@ -90,5 +91,4 @@ export const config = ({
   bundle: true,
   format,
   globalName,
-  loader,
 });

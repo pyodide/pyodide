@@ -52,9 +52,13 @@ Pyodide requires at least the following browser versions:
 
 | Browser | Version | Release date    |
 | ------- | ------- | --------------- |
-| Firefox | 124     | 19 March 2024   |
-| Chrome  | 119     | 31 October 2023 |
-| Safari  | 17.4    | 5 March 2024    |
+| Firefox | 131     | 1 October 2024  |
+| Chrome  | 132     | 14 January 2025 |
+| Safari  | 18.4    | 31 March 2025   |
+
+Pyodide is also broken on iOS versions less than 18.6. These versions have a
+[WebKit bug](https://bugs.webkit.org/show_bug.cgi?id=293113) that breaks the
+WebAssembly GC type checks that Pyodide relies on.
 
 ## Web Workers
 

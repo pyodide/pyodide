@@ -26,7 +26,6 @@ const outputs = [
     output: "dist/pyodide.mjs",
     format: "esm",
     extraDefines,
-    loader: { ".wasm": "binary" },
   },
   {
     input: "pyodide.umd",
@@ -34,7 +33,6 @@ const outputs = [
     format: "iife",
     name: "loadPyodide",
     extraDefines,
-    loader: { ".wasm": "binary" },
   },
 ];
 
@@ -57,9 +55,6 @@ try {
       "//# sourceMappingURL",
       `try{Object.assign(exports,${name})}catch(_){}\nglobalThis.${name}=${name}.${name};\n//# sourceMappingURL`,
     );
-
-    // inject webpackIgnore comments
-    content = content.replaceAll("import(", "import(/* webpackIgnore */");
 
     writeFileSync(outfile, content);
   }

@@ -1,15 +1,9 @@
-;; This module is needed for two reasons:
-;; 1. Clang/llvm is unable to generate the wasm GC instructions and types we
-;;    need.
-;; 2. wasm-gc has only been supported in Safari since December 2024 and since
-;;    NodeJS 22 in April 2024.
+;; This module is needed because Clang/llvm is unable to generate the wasm GC
+;; instructions and types we need. My pipe dream is to implement the needed
+;; primitives into llvm. But that will be a lot of work.
 ;;
-;; In another year or so, reason 2 will go away. To address reason 1 my pipe
-;; dream is to implement the needed primitives into llvm. But that will be a lot
-;; of work.
-;;
-;; Once it works in Safari, we can use wasm-merge to merge this module with the
-;; main module which will allow better optimization.
+;; After linking, we use wasm-merge to merge this module into the main module,
+;; see the dist/pyodide.asm.mjs rule in the Makefile.
 ;;
 ;; We define two sentinel values here: the error marker and the "no value"
 ;; marker. They need to have distinct types so that we can tell them apart with
