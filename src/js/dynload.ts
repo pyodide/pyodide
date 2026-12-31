@@ -92,23 +92,11 @@ export class DynlibLoader {
     const threshold = this.#api.config.sharedLibraryPreloadThreshold;
     for (const path of dynlibPaths) {
       const size = this.#module.FS.stat(path).size;
-      if (shouldPreloadDynlib(size, threshold)) {
+      if (size >= threshold) {
         await this.loadDynlib(path);
       }
     }
   }
-}
-
-/**
- * Whether a shared library has to be loaded before its package finishes
- * installing.
- *
- * @param size The size of the library in bytes.
- * @param threshold The size at or above which libraries are preloaded.
- * @private
- */
-export function shouldPreloadDynlib(size: number, threshold: number): boolean {
-  return size >= threshold;
 }
 
 if (typeof API !== "undefined" && typeof Module !== "undefined") {

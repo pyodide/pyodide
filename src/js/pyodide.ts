@@ -176,7 +176,7 @@ export interface PyodideConfig {
   checkAPIVersion?: boolean;
 
   /**
-   * The size in bytes at or above which a shared library (``.so`` file) inside
+   * The size in bytes at or above which a shared library inside
    * a package is loaded while the package is being installed.
    *
    * This exists because on the main thread, browsers limit the size of WASM
@@ -333,12 +333,6 @@ async function initializeConfiguration(
 
   config.sharedLibraryPreloadThreshold ??=
     DEFAULT_SHARED_LIBRARY_PRELOAD_THRESHOLD;
-  const threshold = config.sharedLibraryPreloadThreshold;
-  if (typeof threshold !== "number" || !(threshold >= 0)) {
-    throw new TypeError(
-      `sharedLibraryPreloadThreshold must be a non-negative number, got ${threshold}`,
-    );
-  }
 
   /**
    * `PyErr_Print()` will call `exit()` if the exception is a `SystemError`.

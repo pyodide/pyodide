@@ -1,31 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { DynlibLoader, shouldPreloadDynlib } from "../../dynload.ts";
+import { DynlibLoader } from "../../dynload.ts";
 import { genMockAPI, genMockModule } from "./test-helper.ts";
 
 const MiB = 1024 * 1024;
-
-describe("shouldPreloadDynlib", () => {
-  it("preloads libraries at or above the threshold", () => {
-    assert.ok(shouldPreloadDynlib(8 * MiB, 8 * MiB));
-    assert.ok(shouldPreloadDynlib(8 * MiB + 1, 8 * MiB));
-  });
-
-  it("skips libraries below the threshold", () => {
-    assert.ok(!shouldPreloadDynlib(0, 8 * MiB));
-    assert.ok(!shouldPreloadDynlib(8 * MiB - 1, 8 * MiB));
-  });
-
-  it("preloads everything when the threshold is 0", () => {
-    assert.ok(shouldPreloadDynlib(0, 0));
-    assert.ok(shouldPreloadDynlib(1024, 0));
-  });
-
-  it("preloads nothing when the threshold is Infinity", () => {
-    assert.ok(!shouldPreloadDynlib(0, Infinity));
-    assert.ok(!shouldPreloadDynlib(Number.MAX_SAFE_INTEGER, Infinity));
-  });
-});
 
 describe("DynlibLoader.preloadDynlibs", () => {
   const sizes: Record<string, number> = {

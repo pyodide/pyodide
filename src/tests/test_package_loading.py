@@ -421,19 +421,17 @@ def test_import_bad_so_file(selenium_standalone_refresh):
     selenium = selenium_standalone_refresh
     # A shared library loaded on demand is only rejected once the import
     # machinery dlopen()s it, so the linker error surfaces as an ImportError
-    # rather than through loadPackage. A plain `.so` is one of the extension
-    # suffixes CPython recognizes, which avoids hardcoding the platform tag.
-    selenium.run_js(
-        """
-        pyodide.FS.writeFile(
-            pyodide._api.sitepackages + "/bad_ext.so", new Uint8Array(4),
-        );
-        """
-    )
-
+    # rather than through loadPackage.
     @run_in_pyodide
     def _run(selenium):
+        import importlib
+        from pathlib import Path
+        from site import getsitepackages
+
         import pytest
+
+        Path(getsitepackages()[0], "bad_ext.so").write_bytes(bytes(4))
+        importlib.invalidate_caches()
 
         with pytest.raises(ImportError, match="bad_ext"):
             import bad_ext  # noqa: F401
