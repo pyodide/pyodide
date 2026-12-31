@@ -239,6 +239,9 @@ string which is interpreted as a line of text.
 You can also use the functions {js:func}`pyodide.setStdin`,
 {js:func}`pyodide.setStdout`, and {js:func}`pyodide.setStderr`.
 
+The `stdout` and `stderr` callbacks are called with the Python GIL released, so
+they must not call into Python directly. See {ref}`streams-stdout` for details.
+
 Temporary redirection works much the same as it does in native Python: you can
 overwrite {py:data}`sys.stdin`, {py:data}`sys.stdout`, and {py:data}`sys.stderr`
 respectively. If you want to do it temporarily, it's recommended to use

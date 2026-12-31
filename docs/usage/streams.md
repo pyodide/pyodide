@@ -254,6 +254,13 @@ the standard output and standard error handlers. These APIs are identical except
 in their defaults, so we will only discuss the `pyodide.setStdout` except in
 cases where they differ.
 
+:::{warning}
+Standard output and standard error handlers are called with the Python GIL
+released. Do not call into Python or use a {js:class}`~pyodide.ffi.PyProxy`
+inside a handler. Schedule Python work to run after the handler returns, for
+example with `setTimeout`.
+:::
+
 As with {js:func}`pyodide.setStdin`, there are quite a few different ways to set
 the standard output handlers.
 
