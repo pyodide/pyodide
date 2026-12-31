@@ -11,9 +11,7 @@ trampoline module.
 
 Backport of https://github.com/python/cpython/pull/158617 to Python
 3.14.2. The WASI build changes, the Windows project files, the
-c-analyzer ignore list, the NEWS entry, and the tests are left out. Pyodide
-builds the test modules from an unpatched source tree, so the tests would
-never run.
+c-analyzer ignore list, the NEWS entry, and the tests are left out.
 ---
  .../internal/pycore_emscripten_trampoline.h   |  70 --------
  Include/internal/pycore_object.h              |  23 +--
