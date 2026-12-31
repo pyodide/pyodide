@@ -111,21 +111,16 @@ jobs:
 
       - name: Create cross-build environment
         env:
-          MATRIX_BUILD_TYPE: ${{ matrix.build_type }}
+          NAME: xbuildenv${{ matrix.build_type == 'debug' && '-debug' || '' }}
         run: |
           python tools/create_xbuildenv.py .
           # create_xbuildenv.py writes the job summary. The nightly cross-build
           # environments repository uses a copy of it as release notes.
           if [[ -s "$GITHUB_STEP_SUMMARY" ]]; then
-            cp "$GITHUB_STEP_SUMMARY" xbuildenv-summary.md
+            cp "$GITHUB_STEP_SUMMARY" "$NAME-summary.md"
           fi
-          if [[ "$MATRIX_BUILD_TYPE" == "debug" ]]; then
-            tar cjf xbuildenv-debug.tar.bz2 ./xbuildenv/
-            tar czf xbuildenv-debug.tar.gz ./xbuildenv/
-          else
-            tar cjf xbuildenv.tar.bz2 ./xbuildenv/
-            tar czf xbuildenv.tar.gz ./xbuildenv/
-          fi
+          tar cjf "$NAME.tar.bz2" ./xbuildenv/
+          tar czf "$NAME.tar.gz" ./xbuildenv/
 
       - name: Upload cross-build environment
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -134,6 +129,6 @@ jobs:
           path: |
             xbuildenv*.tar.bz2
             xbuildenv*.tar.gz
-            xbuildenv-summary.md
+            xbuildenv*-summary.md
           if-no-files-found: error
           retention-days: 1
