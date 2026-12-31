@@ -188,6 +188,11 @@ of the stable console.
         const history = [];
         let historyIndex = null; // null means not navigating history
 
+        // Reverse search state
+        let reverseSearchMode = false;
+        let reverseSearchQuery = "";
+        let reverseSearchIndex = -1; // index in history
+
         // Load history from localStorage
         try {
           const savedHistory = localStorage.getItem("0_commands");
@@ -242,6 +247,76 @@ of the stable console.
         function clearBuffer() {
           buffer = "";
           cursorIndex = 0;
+        }
+
+        function searchHistory(query, startIndex = history.length - 1) {
+          for (let i = startIndex; i >= 0; i--) {
+            if (history[i].includes(query)) {
+              return i;
+            }
+          }
+          return -1;
+        }
+
+        function enterReverseSearchMode() {
+          reverseSearchMode = true;
+          reverseSearchQuery = "";
+          reverseSearchIndex = -1;
+          updateReverseSearchDisplay();
+        }
+
+        function exitReverseSearchMode(accept = true) {
+          reverseSearchMode = false;
+          if (accept && reverseSearchIndex >= 0) {
+            buffer = history[reverseSearchIndex];
+            cursorIndex = buffer.length;
+          }
+          reverseSearchQuery = "";
+          reverseSearchIndex = -1;
+          historyIndex = null;
+          refreshLine();
+        }
+
+        function updateReverseSearchDisplay() {
+          const searchPrompt = `(reverse-i-search)\`${reverseSearchQuery}': `;
+          const displayText =
+            reverseSearchIndex >= 0 ? history[reverseSearchIndex] : "";
+          term.write(`\r\x1b[K${searchPrompt}${displayText}`);
+        }
+
+        function reverseSearchAddChar(char) {
+          const nextQuery = reverseSearchQuery + char;
+          const matchIndex = searchHistory(nextQuery);
+          if (matchIndex >= 0) {
+            reverseSearchQuery = nextQuery;
+            reverseSearchIndex = matchIndex;
+            updateReverseSearchDisplay();
+          }
+        }
+
+        function reverseSearchBackspace() {
+          if (reverseSearchQuery.length > 0) {
+            reverseSearchQuery = Array.from(reverseSearchQuery)
+              .slice(0, -1)
+              .join("");
+            reverseSearchIndex = reverseSearchQuery
+              ? searchHistory(reverseSearchQuery)
+              : -1;
+            updateReverseSearchDisplay();
+          }
+        }
+
+        function reverseSearchNext() {
+          if (reverseSearchQuery && reverseSearchIndex > 0) {
+            const matchIndex = searchHistory(
+              reverseSearchQuery,
+              reverseSearchIndex - 1
+            );
+            if (matchIndex >= 0) {
+              reverseSearchIndex = matchIndex;
+              updateReverseSearchDisplay();
+            }
+          }
         }
 
         function longestCommonPrefix(strings) {
@@ -396,6 +471,41 @@ of the stable console.
         }
 
         term.onData(async (data) => {
+          if (reverseSearchMode) {
+            switch (data) {
+              case "\r": // Enter - accept search result and execute
+                exitReverseSearchMode(true);
+                break;
+              case "\u0003": // Ctrl-C - cancel search and interrupt
+                reverseSearchMode = false;
+                reverseSearchQuery = "";
+                reverseSearchIndex = -1;
+                break;
+              case "\u0007": // Ctrl-G - cancel search
+                exitReverseSearchMode(false);
+                return;
+              case "\u0012": // Ctrl-R - find next match
+                reverseSearchNext();
+                return;
+              case "\u007F": // Backspace
+                reverseSearchBackspace();
+                return;
+              case "\x1B": // Escape - exit search, keep result
+              case "\x1B[A": // Up arrow
+              case "\x1B[B": // Down arrow
+              case "\x1B[C": // Right arrow
+              case "\x1B[D": // Left arrow
+              case "\t": // Tab - exit search, keep result
+                exitReverseSearchMode(true);
+                return;
+              default:
+                if (data && !/[\x00-\x1f\x7f]/.test(data)) {
+                  reverseSearchAddChar(data);
+                }
+                return;
+            }
+          }
+
           switch (data) {
             case "\r": // Enter
               term.write("\r\n");
@@ -409,6 +519,11 @@ of the stable console.
               term.write("^C\r\nKeyboardInterrupt\r\n" + ps1);
               prompt = ps1;
               historyIndex = null;
+              break;
+            case "\u0012": // Ctrl-R - enter reverse search mode
+              if (prompt === ps1) {
+                enterReverseSearchMode();
+              }
               break;
             case "\u0016": // Ctrl-V
               // paste from clipboard
