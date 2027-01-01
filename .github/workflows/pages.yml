@@ -55,7 +55,7 @@ jobs:
           cp metadata/pyodide-cross-build-environments-debug-v2.json ./_site/api/v2/debug.json
 
       - name: Upload artifact
-        uses: actions/upload-pages-artifact@v5.0.0
+        uses: actions/upload-pages-artifact@v5.0.1
         with:
           path: ./_site
 

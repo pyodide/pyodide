@@ -110,7 +110,7 @@ jobs:
               --runtime=host \
               --cov=pyodide \
               src tools/
-      - uses: codecov/codecov-action@v7.1.1
+      - uses: codecov/codecov-action@v7.2.0
         with:
           use_oidc: true
           fail_ci_if_error: false
