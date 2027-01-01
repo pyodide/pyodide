@@ -154,7 +154,7 @@ def wheel_data_file_dir(source: ZipFile, name: str) -> str | None:
 def make_whlfile(
     *args: Any, owner: int | None = None, group: int | None = None, **kwargs: Any
 ) -> str:
-    return shutil._make_zipfile(*args, **kwargs)  # type: ignore[attr-defined]
+    return shutil._make_zipfile(*args, **kwargs)  # pyrefly: ignore[missing-attribute]
 
 
 if IN_PYODIDE:
@@ -162,7 +162,7 @@ if IN_PYODIDE:
     shutil.register_unpack_format(
         "whl",
         [".whl", ".wheel"],
-        shutil._unpack_zipfile,  # type: ignore[attr-defined]
+        shutil._unpack_zipfile,  # pyrefly: ignore[missing-attribute]
         description="Wheel file",
     )
 

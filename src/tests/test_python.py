@@ -153,11 +153,11 @@ def test_globals_get_multiple(selenium):
 
 
 def test_version_info(selenium):
-    from distutils.version import LooseVersion
+    from packaging.version import Version
 
     version_py_str = selenium.run("import pyodide; pyodide.__version__")
-    version_py = LooseVersion(version_py_str)
-    assert version_py > LooseVersion("0.0.1")
+    version_py = Version(version_py_str)
+    assert version_py > Version("0.0.1")
 
     version_js_str = selenium.run_js("return pyodide.version;")
     assert version_py_str == version_js_str

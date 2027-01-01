@@ -69,14 +69,12 @@ repos:
       - id: zizmor
         args: ["--pedantic", "--fix=safe"]
 
-  - repo: https://github.com/pre-commit/mirrors-mypy
-    rev: d2823d321df3af8f878f7ee3414dc94d037145b9  # frozen: v2.1.0
+  - repo: https://github.com/pyrefly-org/pyrefly-pre-commit
+    rev: e75cb0d2b7ba6fb6f774954f08f6e2a45dc6cf1d  # frozen: 1.5.3
     hooks:
-      - id: mypy
-        files: ^(packages/.*/src|src)
-        exclude: (setup.py|.*test.*|pyodide-build)
-        args: []
-        additional_dependencies: &mypy-deps
+      # The checked files are configured in pyproject.toml
+      - id: pyrefly-check
+        additional_dependencies:
           - packaging
           - types-docutils
           - types-pyyaml
@@ -93,12 +91,6 @@ repos:
           - auditwheel_emscripten
           - pyodide-lock~=0.2.0
           - micropip
-      - id: mypy
-        name: mypy-tests
-        args: [--ignore-missing-imports]
-        files: ^(packages/|docs|/conftest.py|src/tests)
-        exclude: (^packages/.*/setup.py|/src|pyodide-build)
-        additional_dependencies: *mypy-deps
 
 ci:
   autoupdate_schedule: "quarterly"

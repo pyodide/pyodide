@@ -32,13 +32,13 @@ class NodeSocketTransport(asyncio.Transport):
         # self._extra is used in `get_extra_info` function.
         # We just swallow exceptions following the _SelectorTransport implementation in CPython
         # https://github.com/python/cpython/blob/fbfc6ccb0abf362a0ecdc02cd0aa2d16c1a4ce44/Lib/asyncio/selector_events.py#L780-L787
-        self._extra.setdefault("socket", sock)  # type: ignore[attr-defined]
+        self._extra.setdefault("socket", sock)  # pyrefly: ignore[missing-attribute]
         try:
-            self._extra.setdefault("sockname", sock.getsockname())  # type: ignore[attr-defined]
+            self._extra.setdefault("sockname", sock.getsockname())  # pyrefly: ignore[missing-attribute]
         except Exception:
             pass
         try:
-            self._extra.setdefault("peername", sock.getpeername())  # type: ignore[attr-defined]
+            self._extra.setdefault("peername", sock.getpeername())  # pyrefly: ignore[missing-attribute]
         except Exception:
             pass
         loop.call_soon(self._protocol.connection_made, self)
@@ -141,11 +141,11 @@ class NodeSocketTransport(asyncio.Transport):
                     data = await _nodeSock.recv(self._sock_fd, 65536)
                     nbytes = len(data)
                     if nbytes == 0:
-                        self._protocol.eof_received()  # type: ignore[attr-defined]
+                        self._protocol.eof_received()  # pyrefly: ignore[missing-attribute]
                         self.close()
                         break
 
-                    self._protocol.data_received(bytes(data))  # type: ignore[attr-defined]
+                    self._protocol.data_received(bytes(data))  # pyrefly: ignore[missing-attribute]
         except Exception as exc:
             self._force_close(exc)
 

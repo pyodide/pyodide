@@ -151,7 +151,7 @@ def test_zipimport_traceback(selenium):
         assert tb[-1].filename == pathlib.__file__
 
     try:
-        json.decoder.JSONDecoder().decode(1)  # type: ignore[arg-type]
+        json.decoder.JSONDecoder().decode(1)  # pyrefly: ignore[bad-argument-type]
     except Exception:
         _, _, exc_traceback = sys.exc_info()
         tb = traceback.extract_tb(exc_traceback)
@@ -203,8 +203,8 @@ def test_methodcaller_gc(selenium):
 
     m = operator.methodcaller("foo")
     c = C()
-    c.m = m  # type: ignore[attr-defined]
-    c.self = c  # type: ignore[attr-defined]
+    c.m = m  # pyrefly: ignore[missing-attribute]
+    c.self = c  # pyrefly: ignore[missing-attribute]
     ref = weakref.ref(c)
     del c, m
     gc.collect()

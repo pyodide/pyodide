@@ -14,7 +14,7 @@ from collections.abc import (
     Awaitable,
     Callable,
     Coroutine,
-    Iterator,
+    Generator,
 )
 from contextlib import contextmanager
 from functools import wraps
@@ -447,7 +447,7 @@ class WebLoop(asyncio.AbstractEventLoop):
         """
         pass
 
-    def call_soon(  # type: ignore[override]
+    def call_soon(
         self,
         callback: Callable[..., Any],
         *args: Any,
@@ -463,7 +463,7 @@ class WebLoop(asyncio.AbstractEventLoop):
         delay = 0
         return self.call_later(delay, callback, *args, context=context)
 
-    def call_soon_threadsafe(  # type: ignore[override]
+    def call_soon_threadsafe(
         self,
         callback: Callable[..., Any],
         *args: Any,
@@ -475,7 +475,7 @@ class WebLoop(asyncio.AbstractEventLoop):
         """
         return self.call_soon(callback, *args, context=context)
 
-    def call_later(  # type: ignore[override]
+    def call_later(  # pyrefly: ignore[bad-override]
         self,
         delay: float,
         callback: Callable[..., Any],
@@ -545,7 +545,7 @@ class WebLoop(asyncio.AbstractEventLoop):
         if self._no_in_progress_handler and self._in_progress == 0:
             self._no_in_progress_handler()
 
-    def call_at(  # type: ignore[override]
+    def call_at(  # pyrefly: ignore[bad-override]
         self,
         when: float,
         callback: Callable[..., Any],
@@ -562,7 +562,7 @@ class WebLoop(asyncio.AbstractEventLoop):
         delay = when - cur_time
         return self.call_later(delay, callback, *args, context=context)
 
-    def run_in_executor(self, executor, func, *args):  # type: ignore[override]
+    def run_in_executor(self, executor, func, *args):
         """Arrange for func to be called in the specified executor.
 
         This is normally supposed to run func(*args) in a separate process or
@@ -618,11 +618,11 @@ class WebLoop(asyncio.AbstractEventLoop):
         self._check_closed()
         if self._task_factory is None:
             task: PyodideTask[T] = PyodideTask(coro, loop=self, **kwargs)
-            if task._source_traceback:  # type: ignore[attr-defined]
+            if task._source_traceback:  # pyrefly: ignore[missing-attribute]
                 # Added comment:
                 # this only happens if get_debug() returns True.
                 # In that case, remove create_task from _source_traceback.
-                del task._source_traceback[-1]  # type: ignore[attr-defined]
+                del task._source_traceback[-1]
         else:
             task = self._task_factory(self, coro, **kwargs)
 
@@ -784,13 +784,13 @@ class WebLoop(asyncio.AbstractEventLoop):
     # File descriptor readiness methods - Not available in browser environments
     #
 
-    def add_reader(self, fd, callback, *args):  # type: ignore[override]
+    def add_reader(self, fd, callback, *args):
         """Register a reader callback for a file descriptor (unsupported on WebLoop)."""
         raise NotImplementedError(
             "add_reader() is not available in browser environments due to lack of POSIX file descriptors."
         )
 
-    def add_writer(self, fd, callback, *args):  # type: ignore[override]
+    def add_writer(self, fd, callback, *args):
         """Register a writer callback for a file descriptor (unsupported on WebLoop)."""
         raise NotImplementedError(
             "add_writer() is not available in browser environments due to lack of POSIX file descriptors."
@@ -985,7 +985,7 @@ class WebLoop(asyncio.AbstractEventLoop):
             "connect_accepted_socket() is not available in browser environments due to restricted raw socket access."
         )
 
-    async def create_datagram_endpoint(self, protocol_factory, **kwargs):  # type: ignore[override]
+    async def create_datagram_endpoint(self, protocol_factory, **kwargs):  # pyrefly: ignore[bad-override]
         """Create a datagram (UDP) connection (unsupported on WebLoop)."""
         raise NotImplementedError(
             "create_datagram_endpoint() is not available in browser environments due to restricted raw socket access."
@@ -1096,7 +1096,7 @@ class WebLoop(asyncio.AbstractEventLoop):
     # Signals methods — not available in browser environments
     #
 
-    def add_signal_handler(self, sig, callback, *args):  # type: ignore[override]
+    def add_signal_handler(self, sig, callback, *args):
         """Set callback as the handler for the given signal (unsupported on WebLoop)."""
         raise NotImplementedError(
             "add_signal_handler() is not available in browser environments due to lack of POSIX signals."
@@ -1111,7 +1111,7 @@ class WebLoop(asyncio.AbstractEventLoop):
 
 # TODO: asyncio's policy system is deprecated as of Python 3.14
 # we need to find an alternative way to set the event loop for pyodide
-class WebLoopPolicy(asyncio.DefaultEventLoopPolicy):  # type: ignore[name-defined]
+class WebLoopPolicy(asyncio.DefaultEventLoopPolicy):
     """
     A simple event loop policy for managing :py:class:`WebLoop`-based event loops.
     """
@@ -1136,7 +1136,7 @@ class WebLoopPolicy(asyncio.DefaultEventLoopPolicy):  # type: ignore[name-define
 
 
 @contextmanager
-def _hide_running_webloop() -> Iterator[None]:
+def _hide_running_webloop() -> Generator[None]:
     """Pretend that no event loop is running while the body executes.
 
     A WebLoop is always registered as the running loop, so asyncio's entry
@@ -1215,11 +1215,11 @@ def _initialize_event_loop():
         return
 
     asyncio.run = _run
-    asyncio.Runner.run = _runner_run  # type: ignore[method-assign]
-    asyncio.Runner.close = _runner_close  # type: ignore[method-assign]
+    asyncio.Runner.run = _runner_run
+    asyncio.Runner.close = _runner_close
     time.sleep = _sleep
     policy = WebLoopPolicy()
-    asyncio.set_event_loop_policy(policy)
+    asyncio.set_event_loop_policy(policy)  # pyrefly: ignore[deprecated]
     loop = policy.get_event_loop()
     # Outside of the callbacks of other loops, the loop that we start with is
     # always the running loop.

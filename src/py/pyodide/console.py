@@ -4,12 +4,12 @@ import rlcompleter
 import sys
 import traceback
 from asyncio import Future, ensure_future
-from codeop import (  # type: ignore[attr-defined]
+from codeop import (
     CommandCompiler,
     Compile,
-    PyCF_ALLOW_INCOMPLETE_INPUT,
-    PyCF_DONT_IMPLY_DEDENT,
-    _features,
+    PyCF_ALLOW_INCOMPLETE_INPUT,  # pyrefly: ignore[missing-module-attribute]
+    PyCF_DONT_IMPLY_DEDENT,  # pyrefly: ignore[missing-module-attribute]
+    _features,  # pyrefly: ignore[missing-module-attribute]
 )
 from collections.abc import Callable, Generator
 from contextlib import (
@@ -47,11 +47,11 @@ class _Stream(TextIOBase):
         self._errors = errors
 
     @property
-    def encoding(self):  # type: ignore[override]
+    def encoding(self):  # pyrefly: ignore[bad-override]
         return self._encoding
 
     @property
-    def errors(self):  # type: ignore[override]
+    def errors(self):  # pyrefly: ignore[bad-override]
         return self._errors
 
     @property
@@ -124,7 +124,7 @@ class _ReadStream(_Stream):
         self._buffer = got[size:]
         return result + got[:size]
 
-    def readline(self, size: int | None = -1) -> str:  # type:ignore[override]
+    def readline(self, size: int | None = -1) -> str:
         if not isinstance(size, int):
             # For some reason sys.stdin.read(None) works, but
             # sys.stdin.readline(None) raises a TypeError
@@ -162,7 +162,7 @@ class _Compile(Compile):
         self.dont_inherit = dont_inherit
         self.optimize = optimize
 
-    def __call__(  # type: ignore[override]
+    def __call__(
         self,
         source: str,
         filename: str,
@@ -229,10 +229,10 @@ class _CommandCompiler(CommandCompiler):
             optimize=optimize,
         )
 
-    def __call__(  # type: ignore[override]
+    def __call__(
         self, source: str, filename: str = "<console>", symbol: str = "single"
     ) -> CodeRunner | None:
-        return super().__call__(source, filename, symbol)  # type: ignore[return-value]
+        return super().__call__(source, filename, symbol)  # pyrefly: ignore[bad-return]
 
 
 ConsoleFutureStatus = Literal["incomplete", "syntax-error", "complete"]

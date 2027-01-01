@@ -132,7 +132,7 @@ to implement, and `benchmark/node/suites/string_conversion.mjs` for an example.
 
 We lint with `prek`.
 
-Python is linted with `ruff` (for linting and formatting) and `mypy`.
+Python is linted with `ruff` (for linting and formatting) and `pyrefly`.
 JavaScript and TypeScript are linted with `biome`.
 C is linted with `clang-format`.
 

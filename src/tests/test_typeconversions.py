@@ -501,11 +501,11 @@ def test_hyp_py2js2py(selenium, obj):
     import __main__
     from pyodide.code import run_js
 
-    __main__.obj = obj
+    __main__.obj = obj  # pyrefly: ignore[missing-attribute]
 
     try:
         run_js('self.obj2 = pyodide.globals.get("obj"); 0;')
-        from js import obj2  # type:ignore[attr-defined]
+        from js import obj2  # pyrefly: ignore[missing-module-attribute]
 
         assert obj2 == obj
         run_js(
@@ -517,7 +517,7 @@ def test_hyp_py2js2py(selenium, obj):
             """
         )
     finally:
-        del __main__.obj
+        del __main__.obj  # pyrefly: ignore[missing-attribute]
 
 
 @given(obj=any_equal_to_self_strategy.filter(no_hypothesis))
@@ -527,11 +527,11 @@ def test_hyp_py2js2py_2(selenium, obj):
     import __main__
     from pyodide.code import run_js
 
-    __main__.o = obj
+    __main__.o = obj  # pyrefly: ignore[missing-attribute]
     try:
         assert obj == run_js("pyodide.globals.get('o')")
     finally:
-        del __main__.o
+        del __main__.o  # pyrefly: ignore[missing-attribute]
 
 
 @pytest.mark.parametrize("a", [9992361673228537, -9992361673228537])
@@ -540,12 +540,12 @@ def test_big_integer_py2js2py(selenium, a):
     import __main__
     from pyodide.code import run_js
 
-    __main__.a = a
+    __main__.a = a  # pyrefly: ignore[missing-attribute]
     try:
         b = run_js("pyodide.globals.get('a')")
         assert a == b
     finally:
-        del __main__.a
+        del __main__.a  # pyrefly: ignore[missing-attribute]
 
 
 # Generate an object of any type
@@ -558,7 +558,7 @@ def test_hyp_tojs_no_crash(selenium, obj):
     import __main__
     from pyodide.code import run_js
 
-    __main__.x = obj
+    __main__.x = obj  # pyrefly: ignore[missing-attribute]
     try:
         run_js(
             """
@@ -569,7 +569,7 @@ def test_hyp_tojs_no_crash(selenium, obj):
             """
         )
     finally:
-        del __main__.x
+        del __main__.x  # pyrefly: ignore[missing-attribute]
 
 
 @pytest.mark.skip_refcount_check
@@ -754,7 +754,7 @@ def test_wrong_way_track_proxies(selenium):
     destroy_proxies(proxylist)
     checkDestroyed(r)
     with raises(TypeError):
-        to_js(x, pyproxies=[])  # type:ignore[call-overload]
+        to_js(x, pyproxies=[])  # pyrefly: ignore[no-matching-overload]
     with raises(TypeError):
         to_js(x, pyproxies=Object.new())
     with raises(ConversionError):
@@ -1199,10 +1199,10 @@ def test_dict_subclass_to_js(selenium):
         """
     )
 
-    class D1(ChainMap, dict):  # type: ignore[misc, type-arg]
+    class D1(ChainMap, dict):  # pyrefly: ignore[implicit-any-type-argument, inconsistent-inheritance]
         pass
 
-    class D2(dict, ChainMap):  # type: ignore[misc, type-arg]
+    class D2(dict, ChainMap):  # pyrefly: ignore[implicit-any-type-argument, inconsistent-inheritance]
         pass
 
     d = {"a": "b"}
@@ -1973,7 +1973,7 @@ def test_buffer_big_endian_64bit(selenium):
         (ctypes.c_int64, ">q", "BigInt64Array", signed),
         (ctypes.c_uint64, ">Q", "BigUint64Array", unsigned),
     ]:
-        arr = (ctype.__ctype_be__ * len(values))(*values)  # type: ignore[attr-defined]
+        arr = (ctype.__ctype_be__ * len(values))(*values)
         # ctypes doesn't fill in the strides of its buffers but memoryview does.
         buf = memoryview(arr)
         assert buf.format == fmt
@@ -1982,7 +1982,7 @@ def test_buffer_big_endian_64bit(selenium):
         assert list(res) == values
 
     doubles = [1.5, -2.25, float("inf"), 0.0]
-    buf = memoryview((ctypes.c_double.__ctype_be__ * len(doubles))(*doubles))  # type: ignore[attr-defined]
+    buf = memoryview((ctypes.c_double.__ctype_be__ * len(doubles))(*doubles))
     assert buf.format == ">d"
     res = to_js(buf)
     assert res.constructor.name == "Float64Array"
@@ -2003,7 +2003,7 @@ def test_buffer_null_strides(selenium):
     assert res.constructor.name == "Int32Array"
     assert list(res) == [1, 2, 3, 4]
 
-    res = to_js(((ctypes.c_int16 * 3) * 2)((1, 2, 3), (4, 5, 6)))  # type: ignore[misc]
+    res = to_js(((ctypes.c_int16 * 3) * 2)((1, 2, 3), (4, 5, 6)))
     assert [row.constructor.name for row in res] == ["Int16Array"] * 2
     assert [list(row) for row in res] == [[1, 2, 3], [4, 5, 6]]
 
@@ -2335,10 +2335,10 @@ async def test_bind_async3(selenium):
 
 @run_in_pyodide
 def test_bind_pre_convert(selenium):
-    from typing import Annotated, _caches  # type:ignore[attr-defined]
+    from typing import Annotated, _caches  # pyrefly: ignore[missing-module-attribute]
 
     from _pyodide.jsbind import Deep, Py2JsConverterMeta
-    from js import Headers  # type:ignore[attr-defined]
+    from js import Headers  # pyrefly: ignore[missing-module-attribute]
     from pyodide.code import run_js
     from pyodide.ffi import JsProxy
 
@@ -2356,7 +2356,7 @@ def test_bind_pre_convert(selenium):
 
     abound = ajs.bind_sig(a)
     assert abound({"x": "y"}) == ["[object Headers]", '[["x","y"]]']
-    _caches[Annotated._getitem.__wrapped__].cache_clear()  # type:ignore[attr-defined]
+    _caches[Annotated._getitem.__wrapped__].cache_clear()
 
 
 @run_in_pyodide
@@ -2663,10 +2663,10 @@ def test_js_bigint(selenium):
     assert 13 & p21 == 5
 
     with raises(TypeError, match="'JsBigInt' and 'float'"):
-        p13 & 0.2  # type: ignore[operator]
+        p13 & 0.2  # pyrefly: ignore[unsupported-operation]
 
     with raises(TypeError, match="'float' and 'JsBigInt'"):
-        0.2 & p13  # type: ignore[operator]
+        0.2 & p13  # pyrefly: ignore[unsupported-operation]
 
     # bitwise or
     assert isinstance(p21 | p13, JsBigInt)
@@ -2677,10 +2677,10 @@ def test_js_bigint(selenium):
     assert 21 | p13 == 29
 
     with raises(TypeError, match="'JsBigInt' and 'float'"):
-        p13 | 0.2  # type: ignore[operator]
+        p13 | 0.2  # pyrefly: ignore[unsupported-operation]
 
     with raises(TypeError, match="'float' and 'JsBigInt'"):
-        0.2 | p13  # type: ignore[operator]
+        0.2 | p13  # pyrefly: ignore[unsupported-operation]
 
     # bitwise xor
     assert isinstance(p21 ^ p13, JsBigInt)
@@ -2691,10 +2691,10 @@ def test_js_bigint(selenium):
     assert 21 ^ p13 == 24
 
     with raises(TypeError, match="'JsBigInt' and 'float'"):
-        p13 ^ 0.2  # type: ignore[operator]
+        p13 ^ 0.2  # pyrefly: ignore[unsupported-operation]
 
     with raises(TypeError, match="'float' and 'JsBigInt'"):
-        0.2 ^ p13  # type: ignore[operator]
+        0.2 ^ p13  # pyrefly: ignore[unsupported-operation]
 
     # left shift
     assert isinstance(p21 << p13, JsBigInt)
@@ -2705,10 +2705,10 @@ def test_js_bigint(selenium):
     assert 21 << p13 == 21 << 13
 
     with raises(TypeError, match="'JsBigInt' and 'float'"):
-        p13 << 0.2  # type: ignore[operator]
+        p13 << 0.2  # pyrefly: ignore[unsupported-operation]
 
     with raises(TypeError, match="'float' and 'JsBigInt'"):
-        0.2 << p13  # type: ignore[operator]
+        0.2 << p13  # pyrefly: ignore[unsupported-operation]
 
     # right shift
     assert isinstance(p21 >> p13, JsBigInt)
@@ -2719,10 +2719,10 @@ def test_js_bigint(selenium):
     assert 21 >> p13 == 21 >> 13
 
     with raises(TypeError, match="'JsBigInt' and 'float'"):
-        p13 >> 0.2  # type: ignore[operator]
+        p13 >> 0.2  # pyrefly: ignore[unsupported-operation]
 
     with raises(TypeError, match="'float' and 'JsBigInt'"):
-        0.2 >> p13  # type: ignore[operator]
+        0.2 >> p13  # pyrefly: ignore[unsupported-operation]
 
     # floor division
     assert isinstance(p21 // p13, JsBigInt)
@@ -2808,7 +2808,7 @@ def test_js_bigint(selenium):
 
     msg = r"pow\(\) 3rd argument not allowed unless all arguments are integers"
     with raises(TypeError, match=msg):
-        pow(p21, 0.5, p31)  # type:ignore[misc]
+        pow(p21, 0.5, p31)  # pyrefly: ignore[no-matching-overload]
 
 
 @run_in_pyodide

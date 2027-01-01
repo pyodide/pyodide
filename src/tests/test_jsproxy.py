@@ -20,7 +20,7 @@ def test_jsproxy_dir(selenium):
         """
     )
 
-    from js import a, b  # type: ignore[attr-defined]
+    from js import a, b  # pyrefly: ignore[missing-module-attribute]
 
     result = [dir(a), dir(b)]
     jsproxy_items = {
@@ -56,7 +56,7 @@ def test_jsproxy_dir(selenium):
         """
     )
 
-    from js import a  # type: ignore[attr-defined]
+    from js import a  # pyrefly: ignore[missing-module-attribute]
 
     d = dir(a)
     assert "0" not in d
@@ -78,7 +78,7 @@ def test_jsproxy_getattr(selenium):
         """
     )
 
-    from js import a  # type: ignore[attr-defined]
+    from js import a  # pyrefly: ignore[missing-module-attribute]
 
     result = [a.x, a.y, a.typeof]
     assert result == [2, "9", "object"]
@@ -106,7 +106,7 @@ def test_jsexception_through_generator_contextmanager(selenium):
 
     import pytest
 
-    from js import Error  # type: ignore[attr-defined]
+    from js import Error  # pyrefly: ignore[missing-module-attribute]
     from pyodide.ffi import JsException
 
     @contextmanager
@@ -120,7 +120,7 @@ def test_jsexception_through_generator_contextmanager(selenium):
 
 @run_in_pyodide
 def test_jsexception_uses_python_descriptors(selenium):
-    from js import Error  # type: ignore[attr-defined]
+    from js import Error  # pyrefly: ignore[missing-module-attribute]
     from pyodide.code import run_js
 
     try:
@@ -143,7 +143,7 @@ def test_jsexception_uses_python_descriptors(selenium):
     assert js_error.__traceback__ is traceback
     assert js_error.__cause__ is cause
     assert js_error.__context__ is context
-    assert js_error.__suppress_context__ is False
+    assert js_error.__suppress_context__ is False  # pyrefly: ignore[unnecessary-comparison]
     assert js_error.args == ("changed",)
     assert js_error.__dict__ == {"python_attribute": 7}
     assert js_error.js_id == js_id
@@ -170,7 +170,7 @@ def test_jsexception_uses_python_descriptors(selenium):
 def test_jsexception_python_descriptor_errors(selenium):
     import pytest
 
-    from js import Error  # type: ignore[attr-defined]
+    from js import Error  # pyrefly: ignore[missing-module-attribute]
     from pyodide.code import run_js
 
     js_error = Error.new("boom")
@@ -284,7 +284,7 @@ def test_jsproxy_function(selenium):
 
     run_js("self.square = function (x) { return x*x; };")
 
-    from js import square  # type: ignore[attr-defined]
+    from js import square  # pyrefly: ignore[missing-module-attribute]
 
     assert square(2) == 4
 
@@ -305,7 +305,7 @@ def test_jsproxy_class(selenium):
         """
     )
 
-    from js import TEST  # type: ignore[attr-defined]
+    from js import TEST  # pyrefly: ignore[missing-module-attribute]
 
     del TEST.y
     assert hasattr(TEST, "y") is False
@@ -351,7 +351,7 @@ def test_jsproxy_iter(selenium):
         self.ITER = makeIterator([1, 2, 3]);"""
     )
 
-    from js import ITER  # type: ignore[attr-defined]
+    from js import ITER  # pyrefly: ignore[missing-module-attribute]
 
     assert list(ITER) == [1, 2, 3]
 
@@ -366,11 +366,11 @@ def test_jsproxy_implicit_iter(selenium):
         """
     )
 
-    from js import ITER, Object  # type: ignore[attr-defined]
+    from js import ITER, Object  # pyrefly: ignore[missing-module-attribute]
 
     assert list(ITER) == [1, 2, 3]
     assert list(ITER.values()) == [1, 2, 3]
-    assert list(Object.values(ITER)) == [1, 2, 3]  # type: ignore[attr-defined]
+    assert list(Object.values(ITER)) == [1, 2, 3]  # pyrefly: ignore[missing-attribute]
 
 
 @run_in_pyodide
@@ -383,7 +383,7 @@ def test_jsproxy_call1(selenium):
         """
     )
 
-    from js import f  # type: ignore[attr-defined]
+    from js import f  # pyrefly: ignore[missing-module-attribute]
 
     assert [f(*range(n)) for n in range(10)] == list(range(10))
 
@@ -408,7 +408,7 @@ def test_jsproxy_call_kwargs(selenium):
         """
     )
 
-    from js import kwarg_function  # type: ignore[attr-defined]
+    from js import kwarg_function  # pyrefly: ignore[missing-module-attribute]
 
     assert kwarg_function(b=2, a=10).to_py() == [10, 2]
 
@@ -420,13 +420,13 @@ def test_jsproxy_call_meth_py(selenium):
 
     run_js("self.a = {};")
 
-    from js import a  # type: ignore[attr-defined]
+    from js import a  # pyrefly: ignore[missing-module-attribute]
 
     def f(self):
         return self
 
     a.f = f
-    assert a.f() == a
+    assert a.f() == a  # pyrefly: ignore[missing-argument]
 
 
 @run_in_pyodide
@@ -441,7 +441,7 @@ def test_jsproxy_call_meth_js(selenium):
         """
     )
 
-    from js import a  # type: ignore[attr-defined]
+    from js import a  # pyrefly: ignore[missing-module-attribute]
 
     assert a.f() == a
 
@@ -460,7 +460,7 @@ def test_jsproxy_call_meth_js_kwargs(selenium):
         """
     )
 
-    from js import a  # type: ignore[attr-defined]
+    from js import a  # pyrefly: ignore[missing-module-attribute]
 
     [r0, r1, r2] = a.f(y=10, x=2)
     assert r0 == a and r1 == 2 and r2 == 10
@@ -931,7 +931,7 @@ def test_register_non_extendable_jsmodule(selenium_standalone_refresh):
         """
     )
 
-    a = {}  # type:ignore[var-annotated]
+    a = {}
     exec("from x import *", a)
     assert set(a).issuperset({"aaa", "bbb"})
 
@@ -1699,10 +1699,10 @@ def test_array_slice_assign_2(selenium):
         jsl[0:4:2] = []
 
     with pytest.raises(TypeError) as exc_info_3a:
-        l[:] = 1  # type: ignore[call-overload]
+        l[:] = 1  # pyrefly: ignore[unsupported-operation]
 
     with pytest.raises(TypeError) as exc_info_3b:
-        jsl[:] = 1  # type: ignore[call-overload]
+        jsl[:] = 1  # pyrefly: ignore[unsupported-operation]
 
     assert exc_info_1a.value.args == exc_info_1b.value.args
     assert exc_info_2a.value.args == exc_info_2b.value.args
@@ -2080,11 +2080,11 @@ def test_jsarray_remove(selenium):
     with pytest.raises(ValueError, match="is not in list"):
         a.remove(78)
     assert a.to_py() == l
-    l.append([])  # type:ignore[arg-type]
-    p = create_proxy([], roundtrip=False)  # type:ignore[var-annotated]
+    l.append([])  # pyrefly: ignore[bad-argument-type]
+    p = create_proxy([], roundtrip=False)
     a.append(p)
     assert a.to_py() == l
-    l.remove([])  # type:ignore[arg-type]
+    l.remove([])  # pyrefly: ignore[bad-argument-type]
     a.remove([])
     p.destroy()
     assert a.to_py() == l
@@ -2388,9 +2388,9 @@ def test_jsproxy_subtypes(selenium):
     assert not isinstance(a, JsBuffer)
     assert issubclass(type(a), JsProxy)
     assert issubclass(type(a), JsArray)
-    assert not issubclass(JsArray, type(a))
+    assert not issubclass(JsArray, type(a))  # pyrefly: ignore[implicit-any-type-argument]
     assert isinstance(a[0], JsPromise)
-    assert issubclass(JsPromise, type(a[0]))
+    assert issubclass(JsPromise, type(a[0]))  # pyrefly: ignore[implicit-any-type-argument]
     assert not isinstance(a, JsBuffer)
     assert issubclass(type(a), type(nullobj))
     assert issubclass(type(a[0]), type(nullobj))
@@ -2449,7 +2449,7 @@ def test_gen_send_type_errors(selenium):
     with pytest.raises(
         TypeError, match='Result should have type "object" not "number"'
     ):
-        g.send(None)  # type:ignore[attr-defined]
+        g.send(None)  # pyrefly: ignore[missing-attribute]
 
     g = run_js(
         """
@@ -2568,7 +2568,7 @@ def test_gen_close(selenium):
     assert isinstance(g, JsGenerator)
     assert next(g) == 1
     assert next(g) == 2
-    assert g.close() is None  # type:ignore[func-returns-value]
+    assert g.close() is None
     p.destroy()
     assert l == ["finally"]
 
@@ -2652,7 +2652,7 @@ async def test_agen_aiter2(selenium):
     assert isinstance(iterable, JsAsyncIterable)
 
     with pytest.raises(TypeError, match="object is not iterable"):
-        iter(iterable)  # type:ignore[call-overload]
+        iter(iterable)  # pyrefly: ignore[no-matching-overload]
 
     it = aiter(iterable)
     assert isinstance(it, JsAsyncIterator)
@@ -2772,8 +2772,8 @@ async def test_agen_aclose(selenium):
     assert isinstance(g, JsAsyncGenerator)
     assert await anext(g) == 1
     assert await anext(g) == 2
-    assert await g.aclose() is None  # type:ignore[func-returns-value]
-    assert await g.aclose() is None  # type:ignore[func-returns-value]
+    assert await g.aclose() is None
+    assert await g.aclose() is None
     p.destroy()
     assert l == ["finally"]
 
@@ -2850,7 +2850,7 @@ async def test_agen_lifetimes(selenium):
     # other ways, someone else holds on to a reference to the exception.
     res = g.asend({4})
     await sleep(0.01)
-    v = res.exception().args[0]  # type:ignore[attr-defined]
+    v = res.exception().args[0]  # pyrefly: ignore[missing-attribute]
     del res
     assert v == ["{1}", "{2}", "{3}", "{4}"]
     assert sys.getrefcount(v) == 1
@@ -3072,7 +3072,7 @@ def test_bind_func_illegal_sigs(selenium):
     with pytest.raises(
         RuntimeError, match="Cannot handle function with more than 64 kwonly args"
     ):
-        func()  # type:ignore[call-arg]
+        func()
 
     kwargs = {f"a{n}": 0 for n in range(64)}
     func = get_bound("*," + ", ".join([f"a{n}" for n in range(64)]))
@@ -3198,7 +3198,7 @@ def test_bind_self_reference(selenium):
     # Hack to fix type name resolution. Once we merge
     # https://github.com/pyodide/pytest-pyodide/pull/133
     # it won't be needed anymore.
-    A.A = A  # type:ignore[attr-defined]
+    A.A = A
 
     a = a.bind_sig(A)
 

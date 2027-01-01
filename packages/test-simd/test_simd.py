@@ -6,7 +6,7 @@ from pytest_pyodide import run_in_pyodide
 @run_in_pyodide(packages=["test-simd"])
 def test_simd_functions(selenium):
     import pytest
-    from test_simd import simd_wrapper  # type: ignore[attr-defined]
+    from test_simd import simd_wrapper
 
     a = (1.0, 2.0, 3.0, 4.0)
     b = (10.0, 20.0, 30.0, 40.0)

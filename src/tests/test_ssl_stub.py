@@ -1,3 +1,5 @@
+# The ssl stub in src/py/ssl.py defines most of its public names dynamically.
+# pyrefly: ignore-errors[missing-module-attribute, implicit-reexport]
 from pytest_pyodide import run_in_pyodide
 
 
@@ -20,7 +22,7 @@ print("from ssl import (\n{})".format(",\n    ".join(public_attrs)))
     # Guardrail to ensure we don't forget to update this test when Python version changes
     assert sys.version_info.minor == 14
 
-    from ssl import (  # type: ignore[attr-defined]  # noqa: F401
+    from ssl import (  # noqa: F401
         ALERT_DESCRIPTION_ACCESS_DENIED,
         ALERT_DESCRIPTION_BAD_CERTIFICATE,
         ALERT_DESCRIPTION_BAD_CERTIFICATE_HASH_VALUE,

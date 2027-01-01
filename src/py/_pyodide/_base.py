@@ -109,7 +109,7 @@ class EvalCodeResultException(Exception):
 # Put it into a list to avoid breaking CPython test test_inheritance
 # (test.test_baseexception.ExceptionClassTests) which examines all Exceptions in
 # builtins.
-builtins.___EvalCodeResultException = [EvalCodeResultException]  # type: ignore[attr-defined]
+builtins.___EvalCodeResultException = [EvalCodeResultException]  # pyrefly: ignore[missing-attribute]
 
 # We will substitute in the value of x we are trying to return.
 _raise_template_ast = ast.parse("raise ___EvalCodeResultException[0](x)").body[0]
@@ -134,16 +134,16 @@ def _last_expr_to_raise(mod: ast.Module) -> None:
         ast.Subscript(
             value=ast.copy_location(
                 ast.Name("___EvalCodeResultException", ast.Load()),
-                t.exc.func.value,  # type: ignore[attr-defined]
+                t.exc.func.value,  # pyrefly: ignore[missing-attribute]
             ),
-            slice=ast.copy_location(ast.Constant(0), t.exc.func.slice),  # type: ignore[attr-defined]
+            slice=ast.copy_location(ast.Constant(0), t.exc.func.slice),  # pyrefly: ignore[missing-attribute]
             ctx=ast.Load(),
         ),
-        t.exc.func,  # type: ignore[attr-defined]
+        t.exc.func,  # pyrefly: ignore[missing-attribute]
     )
     exc = ast.copy_location(
-        ast.Call(func=exc_class, args=[last_node.value], keywords=[]),  # type: ignore[attr-defined]
-        t.exc,  # type: ignore[attr-defined]
+        ast.Call(func=exc_class, args=[last_node.value], keywords=[]),  # pyrefly: ignore[missing-attribute]
+        t.exc,  # pyrefly: ignore[missing-attribute]
     )
     mod.body[-1] = ast.copy_location(ast.Raise(exc=exc, cause=None), t)
 
@@ -346,7 +346,7 @@ class CodeRunner:
             return
 
         source = self._source
-        linecache.cache[filename] = [lambda: source]  # type:ignore[assignment]
+        linecache.cache[filename] = [lambda: source]  # pyrefly: ignore[unsupported-operation]
 
     def run(
         self,

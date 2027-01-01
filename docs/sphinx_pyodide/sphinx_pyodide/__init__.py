@@ -27,7 +27,7 @@ def fix_pyodide_ffi_path():
 
     orig_for_module = ModuleAnalyzer.for_module.__func__
 
-    @classmethod  # type: ignore[misc]
+    @classmethod  # pyrefly: ignore[invalid-decorator]
     def for_module(cls: type, modname: str) -> ModuleAnalyzer:
         if modname == "pyodide.ffi":
             modname = "_pyodide._core_docs"

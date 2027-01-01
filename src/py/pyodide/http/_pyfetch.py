@@ -30,13 +30,13 @@ else:
     # Hack for documentation xrefs, we replace these with links to mdn in the
     # sphinx conf.py. TODO: Maybe come up with some better / more systematic way
     # to handle this situation.
-    class AbortController:  # type:ignore[no-redef]
+    class AbortController:
         pass
 
-    class AbortSignal:  # type:ignore[no-redef]
+    class AbortSignal:
         pass
 
-    class Request:  # type:ignore[no-redef]
+    class Request:
         pass
 
 
@@ -57,12 +57,12 @@ def _abort_on_cancel(method: Callable[P, Awaitable[T]]) -> Callable[P, Awaitable
         try:
             return await method(*args, **kwargs)
         except JsException as e:
-            self: FetchResponse = kwargs.get("self") or args[0]  # type:ignore[assignment]
+            self: FetchResponse = kwargs.get("self") or args[0]  # pyrefly: ignore[bad-assignment]
             if (s := self.abort_signal) and s.aborted:
                 raise AbortError(s.reason) from None
             raise OSError(e.message) from None
         except CancelledError as e:
-            self: FetchResponse = kwargs.get("self") or args[0]  # type:ignore[no-redef]
+            self: FetchResponse = kwargs.get("self") or args[0]  # pyrefly: ignore[bad-assignment]
             if self.abort_controller:
                 self.abort_controller.abort(
                     _construct_abort_reason(
@@ -263,7 +263,7 @@ class FetchResponse:
         return (await self.buffer()).to_memoryview()
 
     @_abort_on_cancel
-    async def _into_file(self, f: IO[bytes] | IO[str]) -> None:
+    async def _into_file(self, f: IO[builtins.bytes] | IO[str]) -> None:
         """Write the data into an empty file with no copy.
 
         Warning: should only be used when f is an empty file, otherwise it may

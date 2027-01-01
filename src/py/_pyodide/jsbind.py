@@ -7,11 +7,11 @@ from inspect import (
     signature,
 )
 from types import GenericAlias
-from typing import (  # type:ignore[attr-defined]
+from typing import (
     Any,
-    _AnnotatedAlias,
-    _GenericAlias,
-    _UnionGenericAlias,
+    _AnnotatedAlias,  # pyrefly: ignore[missing-module-attribute]
+    _GenericAlias,  # pyrefly: ignore[missing-module-attribute]
+    _UnionGenericAlias,  # pyrefly: ignore[missing-module-attribute]
     get_type_hints,
 )
 
@@ -40,7 +40,7 @@ class Py2JsConverterMeta(type):
             def pcfinal(o):
                 return pc2(pc1(o))
         else:
-            pcfinal = pc1 or pc2  # type:ignore[assignment]
+            pcfinal = pc1 or pc2
         result.pre_convert = pcfinal
         return result
 
@@ -55,7 +55,7 @@ class Js2PyConverterMeta(type):
             def pcfinal(o):
                 return pc1(pc2(o))
         else:
-            pcfinal = pc1 or pc2  # type:ignore[assignment]
+            pcfinal = pc1 or pc2
         result.post_convert = pcfinal
         return result
 

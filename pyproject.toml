@@ -1,28 +1,20 @@
-[tool.mypy]
-python_version = "3.14"
-mypy_path = ["src/py"]
-show_error_codes = true
-warn_unreachable = true
-enable_error_code = ["ignore-without-code", "redundant-expr", "truthy-bool"]
+[tool.pyrefly]
+python-version = "3.14"
+python-platform = "linux"
+search-path = ["src/py"]
+project-includes = ["src", "packages", "docs"]
+project-excludes = [
+  "**/setup.py",
+  "packages/*/src",
+  "src/py/ssl.py",
+]
 
-# Strict checks
-warn_unused_configs = true
-check_untyped_defs = true
-disallow_any_generics = true
-disallow_subclassing_any = false
-disallow_untyped_calls = false
-disallow_untyped_defs = false
-disallow_incomplete_defs = true
-disallow_untyped_decorators = true
-no_implicit_optional = true
-warn_redundant_casts = true
-warn_unused_ignores = true
-warn_return_any = false
-no_implicit_reexport = true
-strict_equality = true
+preset = "legacy"
+check-unannotated-defs = true
+infer-return-types = "never"
+type-ignore-unknown-tag-behavior = "no-effect"
 
-[[tool.mypy.overrides]]
-module = [
+ignore-missing-imports = [
   "_pyodide_core",
   "docutils.parsers.rst",
   "js",
@@ -41,9 +33,32 @@ module = [
   "tomllib",
   "typer",
   "virtualenv",
-  "auditwheel_emscripten.*"
+  "auditwheel_emscripten.*",
 ]
-ignore_missing_imports = true
+
+[tool.pyrefly.errors]
+implicit-any-type-argument = "error"
+implicit-reexport = "error"
+incompatible-comparison = "error"
+redundant-cast = "error"
+redundant-condition = "error"
+unreachable = "error"
+unreachable-match-case = "error"
+untyped-function-decorator = "error"
+unused-ignore = "error"
+unused-type-ignore = "error"
+
+[[tool.pyrefly.sub-config]]
+matches = "src/tests/**"
+errors = { missing-import = "ignore", untyped-import = "ignore" }
+
+[[tool.pyrefly.sub-config]]
+matches = "packages/**"
+errors = { missing-import = "ignore", untyped-import = "ignore" }
+
+[[tool.pyrefly.sub-config]]
+matches = "docs/**"
+errors = { missing-import = "ignore", untyped-import = "ignore" }
 
 
 [tool.ruff]
