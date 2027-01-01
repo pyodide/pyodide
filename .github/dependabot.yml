@@ -9,6 +9,10 @@ updates:
       github-actions:
         patterns:
           - "*" # Group all Actions updates into a single larger pull request
+    labels:
+      - dependencies
+      - github_actions
+      - skip-changelog
     schedule:
       interval: weekly
     cooldown:
