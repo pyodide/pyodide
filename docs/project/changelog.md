@@ -19,6 +19,9 @@ myst:
 
 ### General
 
+- {{ Fix }} Fixed `mountNativeFS` failing on non-empty folders when the browser
+  returns `null` from `FileSystemDirectoryHandle.resolve()`. {pr}`6716`
+
 - {{ Fix }} Fixed concurrent promise rejections overwriting each other and
   falsy rejection values being dropped in `run_sync`.
   {pr}`6683`

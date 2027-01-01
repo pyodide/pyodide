@@ -264,24 +264,19 @@ export function initializeNativeFS(module: PyodideModule) {
 }
 
 const getFsHandles = async (dirHandle: any) => {
-  const handles: any = [];
+  const handles = new Map();
+  handles.set(".", dirHandle);
 
-  async function collect(curDirHandle: any) {
+  async function collect(curDirHandle: any, parentPath: string) {
     for await (const entry of curDirHandle.values()) {
-      handles.push(entry);
+      const path = parentPath ? `${parentPath}/${entry.name}` : entry.name;
+      handles.set(path, entry);
       if (entry.kind === "directory") {
-        await collect(entry);
+        await collect(entry, path);
       }
     }
   }
 
-  await collect(dirHandle);
-
-  const result = new Map();
-  result.set(".", dirHandle);
-  for (const handle of handles) {
-    const relativePath = (await dirHandle.resolve(handle)).join("/");
-    result.set(relativePath, handle);
-  }
-  return result;
+  await collect(dirHandle, "");
+  return handles;
 };
