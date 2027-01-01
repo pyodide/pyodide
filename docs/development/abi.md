@@ -97,6 +97,14 @@ interpreter. There are also a few libraries that are needed for a Python builtin
 module. As a part of the platform definition, we document which versions of
 which libraries are linked to the main binary.
 
+The main binary exports the symbols of these libraries, and those of the
+Emscripten system libraries such as `libc` and `libc++`. A shared library that
+statically links its own copy of one of them must keep the symbols of that copy
+hidden, for example by building the copy with hidden symbol visibility.
+Otherwise, it is possible for the dynamic linker to resolve some of its references
+to the copy of the library in the main binary. This may lead to crashes or other
+forms of misbehaviour.
+
 ### Other Library Dependencies
 
 Other library dependencies should either be statically linked to the extension
