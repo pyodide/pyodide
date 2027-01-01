@@ -19,6 +19,9 @@ myst:
 
 ### General
 
+- {{ Update }} Documented that `stdout` and `stderr` handlers are called with
+  the Python GIL released. {pr}`6710`
+
 - {{ Fix }} Fixed concurrent promise rejections overwriting each other and
   falsy rejection values being dropped in `run_sync`.
   {pr}`6683`
