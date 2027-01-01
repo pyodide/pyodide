@@ -32,7 +32,7 @@ jobs:
       PYVERSION: ${{ steps.get_python_version.outputs.PYVERSION }}
       PYVERSION_SETUP_PYTHON: ${{ steps.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
       - name: Read the Python version from Makefile.envs
@@ -52,11 +52,11 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ needs.get_python_version.outputs.PYVERSION }}
       - name: Install Python requirements
@@ -84,11 +84,11 @@ jobs:
       contents: read
       id-token: write  # For tokenless Codecov uploads via OIDC
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ needs.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
       - name: Install requirements
@@ -110,7 +110,7 @@ jobs:
               --runtime=host \
               --cov=pyodide \
               src tools/
-      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+      - uses: codecov/codecov-action@v7.1.1
         with:
           use_oidc: true
           fail_ci_if_error: false
@@ -140,12 +140,12 @@ jobs:
         shell: bash
 
     steps: &build-core-steps
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
       - name: Cache ccache output
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6.1.0
         with:
           path: |
             /tmp/ccache
@@ -157,16 +157,16 @@ jobs:
 
       - name: Cache CPython build
         id: cache-cpython
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@v6.1.0
         with:
           path: cpython/installs
           key: cpython-v1-${{ runner.os }}-${{ runner.arch }}-py${{ needs.get_python_version.outputs.PYVERSION }}-${{ hashFiles('cpython/**', 'emsdk/**', 'Makefile.envs') }}
 
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+      - uses: actions/setup-go@v7.1.0
         with:
           go-version: "1.21"
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
 
@@ -197,7 +197,7 @@ jobs:
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Set up Python ${{ needs.get_python_version.outputs.PYVERSION }}
         env:
@@ -271,14 +271,14 @@ jobs:
           ./tools/check_compressed_size.py dist/pyodide.asm.* dist/python_stdlib*
 
       - name: Store artifacts build
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: core-build-${{ runner.os }}
           path: ./dist/
           retention-days: 60
 
       - name: Store sysconfig
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: core-sysconfig-${{ runner.os }}
           path: ./cpython/installs/
@@ -347,25 +347,25 @@ jobs:
               --ignore=src/tests/test_snapshots.py
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
 
       - name: Download build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           # The build output does not depend on the build platform, so use the
           # Linux build, which finishes earlier than the macOS one.
           name: core-build-Linux
           path: ./dist/
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Set up Python ${{ needs.get_python_version.outputs.PYVERSION }}
         env:
@@ -380,7 +380,7 @@ jobs:
           pip install -r requirements.txt -r requirements-deploy.txt
           make pyodide_build
 
-      - uses: pyodide/pyodide-actions/install-browser@012fa537869d343726d01863a34b773fc4d96a14 # v2
+      - uses: pyodide/pyodide-actions/install-browser@v2
         with:
           runner: ${{ matrix.runner }}
           browser: ${{ matrix.browser }}
@@ -492,13 +492,13 @@ jobs:
           true
 
       - name: Test Summary
-        uses: test-summary/action@37b508cfee6d4d080eedd00b5bb240a6a784a6a5 # v2.6
+        uses: test-summary/action@v2.6
         with:
           paths: "test-results/*.xml"
         if: always()
 
       - name: Upload Safari diagnostics
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: safari-test-diagnostics-${{ matrix.os }}-${{ matrix.shard }}
           path: |
@@ -524,30 +524,30 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ needs.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
 
       - name: Download build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           # To test Windows cmdline runner we always use the Linux build artifact
           name: core-build-Linux
           path: ./dist/
 
       - name: Download sysconfig artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           # To test Windows cmdline runner we always use the Linux artifact
           name: core-sysconfig-Linux
           path: ./cpython/installs/
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
 
@@ -621,21 +621,21 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ needs.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
 
       - name: Download build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           name: core-build-Linux
           path: ./dist/
@@ -678,7 +678,7 @@ jobs:
       test-scipy: ${{ steps.check-build-trigger.outputs.trigger }}
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           ref: ${{ github.event.pull_request.head.sha }}
           persist-credentials: false
@@ -714,27 +714,27 @@ jobs:
         os: [ubuntu-24.04]
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           submodules: recursive
           persist-credentials: false
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ needs.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
 
       - name: Download build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           name: core-build-${{ runner.os }}
           path: ./dist/
 
       - name: Download sysconfig artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           name: core-sysconfig-${{ runner.os }}
           path: ./cpython/installs/
@@ -781,17 +781,17 @@ jobs:
         os: [ubuntu-24.04]
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Download build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           name: core-build-${{ runner.os }}
           path: ./dist/
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: oven-sh/setup-bun@v2.2.0
 
       - name: install test requirements
         working-directory: src/test-bun
@@ -816,12 +816,12 @@ jobs:
         os: [ubuntu-24.04]
 
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Download build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           name: core-build-${{ runner.os }}
           path: ./dist/
@@ -849,22 +849,22 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
 
       - name: Download build artifact
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        uses: actions/download-artifact@v8.0.2
         with:
           name: core-build-${{ runner.os }}
           path: ./dist/
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: "24"
 
       - name: Install uv
-        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        uses: astral-sh/setup-uv@v10.4.2
 
       - name: Set up Python ${{ needs.get_python_version.outputs.PYVERSION }}
         env:
@@ -916,7 +916,7 @@ jobs:
 
       - name: Store benchmark results
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: pyperformance-results
           path: ./benchmark-results/
