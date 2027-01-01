@@ -30,7 +30,7 @@ jobs:
       matrix:
         build_type: [release, debug]
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@v7.0.1
         with:
           repository: pyodide/pyodide
           ref: ${{ inputs.ref }}
@@ -45,11 +45,11 @@ jobs:
           PYVERSION_SETUP_PYTHON=$(echo "$PYVERSION" | sed -E 's/a([0-9]+)$/-alpha.\1/; s/b([0-9]+)$/-beta.\1/; s/rc([0-9]+)$/-rc.\1/')
           echo "PYVERSION_SETUP_PYTHON=$PYVERSION_SETUP_PYTHON"  >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: ${{ inputs.python-version || steps.get_python_version.outputs.PYVERSION_SETUP_PYTHON }}
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version: 22
 
@@ -70,7 +70,7 @@ jobs:
       - name: Restore ccache outputs
         id: ccache
         if: github.event_name == 'pull_request' || github.event_name == 'push'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@v6.1.0
         with:
           path: /tmp/ccache
           key: ccache-xbuildenv-${{ matrix.build_type }}-${{ hashFiles('Makefile.envs', 'emsdk/patches/*.patch') }}-${{ github.run_id }}
@@ -104,7 +104,7 @@ jobs:
       # Pull requests restore the cache of their base branch and do not add to it.
       - name: Save ccache outputs
         if: github.event_name == 'push' && steps.ccache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/save@v6.1.0
         with:
           path: /tmp/ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
@@ -123,7 +123,7 @@ jobs:
           tar czf "$NAME.tar.gz" ./xbuildenv/
 
       - name: Upload cross-build environment
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: cross-build-env${{ matrix.build_type == 'debug' && '-debug' || '' }}
           path: |
