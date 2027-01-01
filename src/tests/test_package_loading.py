@@ -489,7 +489,7 @@ def test_shared_library_loading_eager(selenium_standalone_noload, dummy_nonpure_
     request_url, wheel_name = dummy_nonpure_url
 
     selenium.run_js(
-        """globalThis.pyodide = await loadPyodide({sharedLibraryPreloadThreshold: 0});"""
+        """self.pyodide = await loadPyodide({sharedLibraryPreloadThreshold: 0});"""
     )
     before_import, after_import = selenium.run_js(
         _install_dummy_nonpure_js(request_url, wheel_name)
