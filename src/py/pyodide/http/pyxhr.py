@@ -25,7 +25,7 @@ from urllib.parse import urlencode
 if TYPE_CHECKING:
     import email.message
 
-from ..ffi import IN_PYODIDE
+from ..ffi import IN_PYODIDE, to_js
 from ._exceptions import HttpStatusError, XHRError, XHRNetworkError
 
 if IN_PYODIDE:
@@ -221,7 +221,7 @@ def _xhr_request(
         req.setRequestHeader(key, str(value))
 
     try:
-        req.send(data)
+        req.send(to_js(data))
     except JsException as e:
         if e.name == "NetworkError":
             raise XHRNetworkError(f"Network error for {method} {url}") from e
