@@ -19,6 +19,12 @@ myst:
 
 ### General
 
+- {{ Enhancement }} `add_event_listener` and `remove_event_listener` now accept
+  `**kwargs` to forward options (such as `once`, `capture`, `passive`, and
+  `signal`) to JavaScript's `EventTarget.addEventListener` and
+  `EventTarget.removeEventListener`.
+  {pr}`6675`
+
 - {{ Fix }} Fixed concurrent promise rejections overwriting each other and
   falsy rejection values being dropped in `run_sync`.
   {pr}`6683`
