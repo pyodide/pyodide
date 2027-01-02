@@ -705,6 +705,54 @@ def test_console_v2_html(selenium_standalone):
     assert "SyntaxError" not in result
     assert "2" in result
 
+    # Test reverse-i-search (Ctrl+R)
+    exec_and_get_result("1000 + 1")
+    exec_and_get_result("1000 + 2")
+    selenium.run_js(
+        """
+        term.clear();
+        await new Promise(resolve => setTimeout(resolve, 100));
+        term.paste("\\u0012");
+        term.paste("1");
+        term.paste("0");
+        term.paste("0");
+        term.paste("0");
+        term.paste("z"); // no match: should be ignored
+        await new Promise(resolve => setTimeout(resolve, 100));
+        """
+    )
+    result = get_terminal_content()
+    assert "(reverse-i-search)`1000': 1000 + 2" in result
+
+    selenium.run_js(
+        """
+        term.paste("\\u0012"); // next (older) match: 1000 + 1
+        term.paste("\\r");
+        await new Promise(resolve => setTimeout(resolve, 200));
+        """
+    )
+    result = get_terminal_content()
+    assert ">>> 1000 + 1" in result
+    assert "1001" in result
+
+    selenium.run_js(
+        """
+        term.paste("keep");
+        term.paste("\\u0012");
+        term.paste("1000");
+        term.paste("\\u0007"); // Ctrl+G cancels search and restores buffer
+        await new Promise(resolve => setTimeout(resolve, 100));
+        """
+    )
+    result = get_terminal_content()
+    assert result.splitlines()[-1].strip() == ">>> keep"
+    selenium.run_js(
+        """
+        term.paste("\\u0003");
+        await new Promise(resolve => setTimeout(resolve, 100));
+        """
+    )
+
     # Test fatal error handling
     send_input("from _pyodide_core import trigger_fatal_error; trigger_fatal_error()")
     time.sleep(0.5)  # Wait for fatal error to be processed
