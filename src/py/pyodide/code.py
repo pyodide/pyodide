@@ -1,7 +1,11 @@
+from collections import OrderedDict
 from collections.abc import Callable
-from functools import lru_cache, wraps
+from functools import wraps
 from inspect import Parameter, Signature, signature
+from threading import RLock
+from types import MethodType
 from typing import Any, ParamSpec, TypeVar
+from weakref import ReferenceType, ref
 
 from _pyodide._base import (
     CodeRunner,
@@ -55,29 +59,41 @@ def _relaxed_call_sig(func: Callable[..., Any]) -> Signature | None:
     return new_sig
 
 
-@lru_cache
+_signature_cache: OrderedDict[
+    tuple[int, bool], tuple[ReferenceType[Callable[..., Any]], Signature | None]
+] = OrderedDict()
+_signature_cache_lock = RLock()
+
+
 def _relaxed_call_sig_cached(func: Callable[..., Any]) -> Signature | None:
-    return _relaxed_call_sig(func)
+    # Attribute access creates a new bound method on each lookup.
+    target = func.__func__ if isinstance(func, MethodType) else func
+    key = (id(target), target is not func)
+    with _signature_cache_lock:
+        entry = _signature_cache.get(key)
+        if entry is not None and entry[0]() is target:
+            _signature_cache.move_to_end(key)
+            return entry[1]
 
+    # A signature can itself retain objects, e.g. a partial's keyword defaults.
+    def discard(dead: ReferenceType[Callable[..., Any]]) -> None:
+        with _signature_cache_lock:
+            entry = _signature_cache.get(key)
+            if entry is not None and entry[0] is dead:
+                del _signature_cache[key]
 
-class _IdentityKey:
-    """Cache key that compares the wrapped callable by identity"""
+    try:
+        weak_target = ref(target, discard)
+    except TypeError:
+        # Some callables do not support weak references.
+        return _relaxed_call_sig(func)
 
-    __slots__ = ("func",)
-
-    def __init__(self, func: Callable[..., Any]):
-        self.func = func
-
-    def __hash__(self) -> int:
-        return id(self.func)
-
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, _IdentityKey) and self.func is other.func
-
-
-@lru_cache
-def _relaxed_call_sig_cached_by_identity(key: _IdentityKey) -> Signature | None:
-    return _relaxed_call_sig(key.func)
+    sig = _relaxed_call_sig(func)
+    with _signature_cache_lock:
+        _signature_cache[key] = (weak_target, sig)
+        if len(_signature_cache) > 128:
+            _signature_cache.popitem(last=False)
+    return sig
 
 
 def _do_call(
@@ -119,11 +135,7 @@ def relaxed_call(func: Callable[..., RetType], *args: Any, **kwargs: Any) -> Ret
     If extra positional or keyword arguments are provided they will be
     discarded.
     """
-    try:
-        sig = _relaxed_call_sig_cached(func)
-    except TypeError:
-        # Not hashable, so cache on the identity of the callable instead
-        sig = _relaxed_call_sig_cached_by_identity(_IdentityKey(func))
+    sig = _relaxed_call_sig_cached(func)
     if sig is None:
         return func(*args, **kwargs)
     return _do_call(func, sig, args, kwargs)
