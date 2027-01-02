@@ -636,6 +636,20 @@ class TestPyxhr:
 
         inner(selenium, xhr_urls["post"])
 
+    def test_xhr_post_bytes(self, selenium, httpserver):
+        body = b"\x00\xffA"
+        httpserver.expect_oneshot_request(
+            "/xhr/bytes", method="POST", data=body
+        ).respond_with_data(b"ok", headers={"Access-Control-Allow-Origin": "*"})
+
+        @run_in_pyodide
+        def inner(selenium, url, body):
+            from pyodide.http import pyxhr
+
+            assert pyxhr.post(url, data=body).status_code == 200
+
+        inner(selenium, httpserver.url_for("/xhr/bytes"), body)
+
     def test_xhr_custom_headers(self, selenium, xhr_urls):
         @run_in_pyodide
         def inner(selenium, url):

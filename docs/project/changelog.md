@@ -26,6 +26,9 @@ myst:
 - {{ Fix }} Accessing `headers` property of the `pyfetch` and `pyxhr` responses
   now returns a `email.message.Message` object instead of a `dict`. {pr}`6303`
 
+- {{ Fix }} `pyxhr` now sends a `bytes` request body as raw bytes instead of its
+  text representation. {pr}`6719`
+
 - {{ Fix }} Fixed failed TCP connections under `NodeSockFS` triggering an
   unhandled promise rejection in Node.js and leaving the socket stuck in
   `EISCONN` on retry.
